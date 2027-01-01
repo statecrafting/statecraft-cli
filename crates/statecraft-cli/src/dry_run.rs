@@ -34,6 +34,8 @@ pub struct Asked<'a> {
     pub choices: &'a WorkOrderChoices,
     /// `--discard-work` (spec 214 section 3.3).
     pub discard_work: bool,
+    /// `--delegation` (spec 154).
+    pub delegation: Option<&'a str>,
 }
 
 /// One admission step's verdict (section 3.2).
@@ -453,6 +455,16 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
             )),
         }
     });
+    // Spec 154 sections 3.1 and 3.11: a run under a delegation has an id of its
+    // own, which the launch chooses for a new one.
+    let run_id = match asked.delegation {
+        None => spec_id.to_string(),
+        Some(id) => chain
+            .as_ref()
+            .and_then(|chain| crate::delegated::open_run(chain, id, spec_id, None))
+            .unwrap_or_else(|| format!("{spec_id}.<assigned>")),
+    };
+    let run_id = run_id.as_str();
     steps.step("halt", &["runRecord"], || {
         let root = root.expect("registered");
         statecraft_run::halt::admit_unapplied(chain.as_ref().expect("read"), home, root)
@@ -463,7 +475,7 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         launch::would_remove(
             chain.as_ref().expect("read"),
             root.expect("registered"),
-            spec_id,
+            run_id,
             BASE,
             false,
             asked.discard_work,
@@ -485,7 +497,7 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
             root.expect("registered"),
             BASE,
             chain.as_ref().expect("read"),
-            spec_id,
+            run_id,
             asked.choices,
         )
     });
@@ -591,6 +603,20 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         "startupAcknowledgment",
         "spec 002 section 3.32 reads it from the session itself",
     );
+    let mut sent = 0;
+    if asked.delegation.is_some() {
+        // Spec 154 section 3.1: a number a mint was sent under is used.
+        sent = steps
+            .step("executionsSent", &[], || {
+                crate::delegated::highest_sent(home, run_id)
+            })
+            .unwrap_or(0);
+        steps.deferred(
+            "executionBlock",
+            "the launch asks the cell for the attempt's block, last of all before its intent; \
+             a dry run sends nothing",
+        );
+    }
     if requirement.requested {
         steps.deferred("witnessStart", "the producer is started at the launch");
     }
@@ -608,16 +634,13 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         environment(&constructed, managed, witnessed)
     });
     let number = chain.as_ref().map_or(1, |chain| {
-        statecraft_run::session::runs(chain)
-            .iter()
-            .find(|r| r.id == spec_id)
-            .map_or(1, |r| r.next_attempt())
+        statecraft_run::session::next_number(chain, run_id, sent)
     });
     let configuration = root.map(|root| {
         configuration(
             home,
             root,
-            spec_id,
+            run_id,
             number,
             managed,
             gateway_bound,
@@ -680,7 +703,7 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         } else {
             "would-launch"
         },
-        run_id: spec_id.to_string(),
+        run_id: run_id.to_string(),
         target: root_or_typed,
         refusal,
         admits: false,

@@ -633,16 +633,31 @@ pub fn launch_attempt(
     // Spec 002 section 3.37: the attempt's launch records and its exchange
     // directory, in the product home and keyed as the chain just opened.
     let places = statecraft_home::launch::Places::of(home, root);
+    // Spec 154 section 3.1: whether the run is delegated is fixed by its first
+    // intent. What this host lacks for it is refused before anything is
+    // prepared.
+    let spec_id = plan.spec.clone().unwrap_or_else(|| run_id.to_string());
+    let delegation = statecraft_run::spec_return::delegation_of_run(&chain, run_id)
+        .or_else(|| plan.delegation.clone());
+    let delegated = match &delegation {
+        None => None,
+        Some(id) => {
+            match crate::delegated::Delegated::admit(root, home, &plan.base, id, run_id, &spec_id) {
+                Ok(delegated) => Some(delegated),
+                Err(refused) => return refused,
+            }
+        }
+    };
+    let sent = delegated
+        .as_ref()
+        .map_or(0, crate::delegated::Delegated::sent);
     // Spec 019 sections 3.1 and 3.2: the manifest is composed for the attempt
     // this intent will append, from packets assembled and retained now, and
     // refused here when it may not execute, before anything is recorded.
     let context = match &plan.context {
         None => None,
         Some(file) => {
-            let number = statecraft_run::session::runs(&chain)
-                .iter()
-                .find(|r| r.id == run_id)
-                .map_or(1, |r| r.next_attempt());
+            let number = statecraft_run::session::next_number(&chain, run_id, sent);
             match crate::context::prepare(root, home, run_id, number, file) {
                 Ok(prepared) => Some(prepared),
                 Err(why) => return context_refused(&why),
@@ -656,8 +671,8 @@ pub fn launch_attempt(
     // a new run. A revision of a returned draft is not named after its spec
     // (spec 135 section 3.4), so the plan says which spec the run is for.
     let run_id = run_id.to_string();
-    let spec_id = plan.spec.clone().unwrap_or_else(|| run_id.clone());
-    let records_spec = statecraft_run::spec_return::records_spec(&chain, &run_id);
+    let records_spec =
+        delegated.is_some() || statecraft_run::spec_return::records_spec(&chain, &run_id);
     // Spec 004 section 3.17 rule 4: the intent records the planning verdict
     // and the digests of the plan and the allowance it read.
     let planning = plan.planned.as_ref().map(crate::coverage::planning_record);
@@ -894,6 +909,20 @@ pub fn launch_attempt(
     // that asks this process to end is read by the supervisor's poll, which
     // ends the provider's group first.
     let _held_signals = crate::interrupt::hold();
+    // Spec 154 section 3.1: the block is asked for once the boundary is
+    // admitted, so a refusal on this host spends nothing at the cell.
+    let account = placement.as_ref().map(|p| p.reference.as_str());
+    let mut ask = |number: u32| match &delegated {
+        None => Ok(serde_json::Value::Null),
+        Some(delegated) => {
+            let records = statecraft_home::launch::AttemptIdentity {
+                run_id: run_id.clone(),
+                attempt: number,
+            }
+            .records_dir(&places);
+            delegated.mint(number, account, &records)
+        }
+    };
     let session = match statecraft_run::session::begin_checked(
         &mut chain,
         root,
@@ -920,15 +949,37 @@ pub fn launch_attempt(
             spec: records_spec.then_some(spec_id.as_str()),
         },
         Some(&mut admission),
+        delegated
+            .is_some()
+            .then_some(statecraft_run::session::Mint {
+                sent,
+                ask: &mut ask,
+            }),
     ) {
         Ok(s) => s,
         Err(e) => {
-            if let statecraft_run::session::SessionError::Boundary(detail) = &e {
+            // Spec 154 section 3.3: no block, so no attempt. What was prepared
+            // is put away as for a boundary that was not admitted.
+            let no_block = match &e {
+                statecraft_run::session::SessionError::NoBlock { word, detail } => {
+                    Some((word.as_str(), detail))
+                }
+                _ => None,
+            };
+            let boundary = match &e {
+                statecraft_run::session::SessionError::Boundary(detail) => Some(detail),
+                _ => no_block.map(|(_, detail)| detail),
+            };
+            if let Some(detail) = boundary {
                 // A startup intent that could not be recorded is refused as
                 // itself, not as an unavailable boundary.
                 // An expiry the probed version was not measured holding is
                 // refused as the work order's, naming what was compared.
                 let refuse = |suffix: String| match (&hold_compared, &startup_refusal) {
+                    _ if no_block.is_some() => {
+                        let (word, detail) = no_block.expect("checked");
+                        crate::delegated::no_block_answer(word, &format!("{detail}{suffix}"))
+                    }
                     _ if not_executable.is_some() => {
                         let why = not_executable.as_deref().unwrap_or_default();
                         let mut refused = provider_not_executable(why);

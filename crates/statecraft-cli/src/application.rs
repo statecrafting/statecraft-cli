@@ -694,7 +694,7 @@ pub fn run(ctx: &Context<'_>, path: &Path, spec_id: Option<&str>) -> Result<Resp
         None,
         &WorkOrderChoices::default(),
         None,
-        false,
+        &Start::default(),
     )
 }
 
@@ -715,7 +715,7 @@ pub fn run_witnessed(
         witness,
         context,
         &WorkOrderChoices::default(),
-        false,
+        &Start::default(),
     )
 }
 
@@ -724,10 +724,20 @@ pub const RUN_USAGE: &str = "usage: run <path> <spec-id> [--witness | --require-
      [--context <file>] [--adapter <name>] [--mode <worktree|ask>] [--budget <duration>] \
      [--question-expiry <duration>] [--budget-tokens <n>] [--budget-cost <usd>] [--account <label>] \
      [--check <name>]... [--judges <n>] [--operator <name>] \
-     [--dry-run] [--discard-work] [--session-metadata <key>=<value>]... \
+     [--dry-run] [--discard-work] [--session-metadata <key>=<value>]... [--delegation <id>] \
      | run <path> <spec-id> --rework <run-id> \
      | run <path> <spec-id> --revise <return-id> [the flags above, without --dry-run and \
      --discard-work]";
+
+/// What `run` was told of the run itself, beside its work order.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Start<'a> {
+    /// `--discard-work` (spec 214 section 3.2), which no other entry of the
+    /// run path sets.
+    pub discard_work: bool,
+    /// `--delegation <id>` (spec 154): the delegation the run is under.
+    pub delegation: Option<&'a str>,
+}
 
 /// What `run` was told about its work order (spec 080 section 3.1).
 pub use statecraft_run::work_order::Choices as WorkOrderChoices;
@@ -736,8 +746,7 @@ pub use statecraft_run::work_order::Choices as WorkOrderChoices;
 /// section 3.1): `--adapter`, `--mode`, `--budget`, `--question-expiry`,
 /// `--check` and `--operator`. The order is resolved under the repository
 /// lock and written into the intent; a choice its rules refuse is refused
-/// before anything is appended. `discard_work` is spec 214 section 3.2's
-/// `--discard-work`, which no other entry of the run path sets.
+/// before anything is appended.
 pub fn run_ordered(
     ctx: &Context<'_>,
     path: &Path,
@@ -745,18 +754,10 @@ pub fn run_ordered(
     witness: Requirement,
     context: Option<&Path>,
     choices: &WorkOrderChoices,
-    discard_work: bool,
+    start: &Start<'_>,
 ) -> Result<Response, Usage> {
     run_from(
-        ctx,
-        path,
-        spec_id,
-        None,
-        witness,
-        context,
-        choices,
-        None,
-        discard_work,
+        ctx, path, spec_id, None, witness, context, choices, None, start,
     )
 }
 
@@ -779,7 +780,7 @@ pub fn run_in_loop(
         None,
         choices,
         from_loop,
-        false,
+        &Start::default(),
     )
 }
 
@@ -812,7 +813,7 @@ pub fn run_admitted_proposal(
         None,
         &WorkOrderChoices::default(),
         None,
-        false,
+        &Start::default(),
     ) {
         Ok(answer) => answer,
         Err(Usage(detail)) => failed(&detail),
@@ -829,7 +830,7 @@ fn run_from(
     context: Option<&Path>,
     choices: &WorkOrderChoices,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
-    discard_work: bool,
+    start: &Start<'_>,
 ) -> Result<Response, Usage> {
     let root = match registered(ctx.registry, path) {
         Ok(root) => root,
@@ -847,18 +848,7 @@ fn run_from(
         Err(e) => return Ok(failed(&e.to_string())),
     };
     run_held(
-        ctx,
-        &root,
-        spec_id,
-        held,
-        origin,
-        witness,
-        context,
-        choices,
-        None,
-        from_loop,
-        discard_work,
-        None,
+        ctx, &root, spec_id, held, origin, witness, context, choices, None, from_loop, start, None,
     )
 }
 
@@ -974,7 +964,7 @@ pub fn run_rework(
         &WorkOrderChoices::default(),
         Some(&reworked),
         None,
-        false,
+        &Start::default(),
         None,
     )
 }
@@ -989,6 +979,7 @@ pub fn run_rework(
 /// # Errors
 ///
 /// [`Usage`] when no spec id was given.
+#[allow(clippy::too_many_arguments)]
 pub fn run_revise(
     ctx: &Context<'_>,
     path: &Path,
@@ -997,6 +988,7 @@ pub fn run_revise(
     witness: Requirement,
     context: Option<&Path>,
     choices: &WorkOrderChoices,
+    delegation: Option<&str>,
 ) -> Result<Response, Usage> {
     let Some(spec_id) = spec_id else {
         return Err(Usage(RUN_USAGE.to_string()));
@@ -1059,7 +1051,10 @@ pub fn run_revise(
         &choices,
         Some(&revised),
         None,
-        false,
+        &Start {
+            discard_work: false,
+            delegation,
+        },
         None,
     )
 }
@@ -1080,7 +1075,7 @@ fn run_held(
     choices: &WorkOrderChoices,
     rework: Option<&Reworked>,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
-    discard_work: bool,
+    start: &Start<'_>,
     again: Option<&str>,
 ) -> Result<Response, Usage> {
     let report = match crate::judge::report_source(root).and_then(|cli| {
@@ -1103,21 +1098,35 @@ fn run_held(
         return Err(Usage(RUN_USAGE.to_string()));
     };
     Ok(run_admitted(
-        ctx,
-        root,
-        spec_id,
-        work,
-        &report,
-        held,
-        origin,
-        witness,
-        context,
-        choices,
-        rework,
-        from_loop,
-        discard_work,
-        again,
+        ctx, root, spec_id, work, &report, held, origin, witness, context, choices, rework,
+        from_loop, start, again,
     ))
+}
+
+/// The run an attempt under `delegation` belongs to (spec 154 section 5 item
+/// 9): the delegation's open run of the spec, or a new one. Read under the
+/// repository lock.
+fn delegated_run(
+    home: &Path,
+    root: &Path,
+    delegation: &str,
+    spec: &str,
+    return_id: Option<&str>,
+) -> Result<String, Response> {
+    use statecraft_run::record::RecordError;
+    let chain = match Chain::read(home, root) {
+        Ok((chain, _)) => chain,
+        Err(e @ RecordError::FiledElsewhere { .. }) => return Err(failed(&e.to_string())),
+        Err(e) => {
+            return Err(slice::halt_refused_answer(
+                &statecraft_run::halt::Refusal::from(e),
+            ));
+        }
+    };
+    match crate::delegated::open_run(&chain, delegation, spec, return_id) {
+        Some(run) => Ok(run),
+        None => crate::delegated::new_run_id(spec).map_err(|why| failed(&why)),
+    }
 }
 
 /// The attempt itself, once [`run`] has admitted it.
@@ -1135,7 +1144,7 @@ fn run_admitted(
     choices: &WorkOrderChoices,
     rework: Option<&Reworked>,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
-    discard_work: bool,
+    start: &Start<'_>,
     again: Option<&str>,
 ) -> Response {
     // A unit of work the policy did not admit is never run, and the reason is
@@ -1159,7 +1168,20 @@ fn run_admitted(
     // `<spec-id>.<return-id>` and never to the run named after the spec,
     // whose candidate, order and bound it would otherwise hold. A name that
     // is also a spec's is refused before anything is appended.
-    let run_id = rework.map_or(again.unwrap_or(spec_id), |r| r.run.as_str());
+    // Under a delegation a run has an id of its own (spec 154 section 3.11),
+    // and a revision has one of the same form.
+    let delegated = match start.delegation {
+        None => None,
+        Some(id) => match delegated_run(ctx.home, root, id, spec_id, revising.as_deref()) {
+            Ok(run) => Some(run),
+            Err(answer) => return answer,
+        },
+    };
+    let run_id = match (&delegated, rework) {
+        (Some(run), _) => run.as_str(),
+        (None, Some(rework)) => rework.run.as_str(),
+        (None, None) => again.unwrap_or(spec_id),
+    };
     if revising.is_some() && report.lifecycle_of(run_id).is_some() {
         return crate::decision::refused(
             "run-id-taken",
@@ -1188,7 +1210,8 @@ fn run_admitted(
     plan.context = context.map(Path::to_path_buf);
     plan.choices = Some(choices.clone());
     plan.from_loop = from_loop.cloned();
-    plan.discard_work = discard_work;
+    plan.discard_work = start.discard_work;
+    plan.delegation = start.delegation.map(str::to_string);
     if let Some(origin) = origin {
         plan.base = origin.commit.to_string();
         plan.proposal = Some(origin.proposal.to_string());
@@ -1510,7 +1533,7 @@ pub fn run_operation(ctx: &Context<'_>, op: &OperationOperands<'_>) -> Result<Re
                 &WorkOrderChoices::default(),
                 None,
                 None,
-                false,
+                &Start::default(),
                 Some(op.run_id),
             ) {
                 Ok(answer) => answer,

@@ -365,6 +365,16 @@ pub fn sign_segment(bytes: &[u8]) -> Option<Vec<u8>> {
         .map(|line| line.line_bytes())
 }
 
+/// The host id and the id of the current key, read from disk each
+/// time: a rotation deletes the retired seed (spec 154 section 3.2).
+pub(crate) fn current_identity_in(host: &Path) -> Result<(String, [u8; 32]), String> {
+    match load_current(host) {
+        Current::Absent => Err("this host has no signing key; `host key init` makes one".into()),
+        Current::Unusable(why) => Err(why),
+        Current::Usable(key) => Ok((key.1, key.0.public().id().0.0)),
+    }
+}
+
 /// A request to the cell signed under `host.request` (spec 150 section 3.2):
 /// the signed bytes, to be sent beside the request unchanged, and the
 /// signature over them.

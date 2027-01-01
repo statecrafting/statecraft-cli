@@ -67,6 +67,9 @@ pub struct AttemptPlan {
     pub from_loop: Option<statecraft_trace::context::TraceContext>,
     /// `run --discard-work` (spec 214 section 3.2). No other start sets it.
     pub discard_work: bool,
+    /// The delegation `run --delegation` named (spec 154 section 3.1). A later
+    /// attempt reads it from the run's record and needs none here.
+    pub delegation: Option<String>,
 }
 
 /// The paragraph a `run` attempt's prompt carries after spec 084's (spec 085
@@ -118,6 +121,7 @@ impl AttemptPlan {
             revise: None,
             from_loop: None,
             discard_work: false,
+            delegation: None,
         }
     }
 
@@ -140,6 +144,7 @@ impl AttemptPlan {
             revise: None,
             from_loop: None,
             discard_work: false,
+            delegation: None,
         }
     }
 }

@@ -504,6 +504,8 @@ pub fn session_error_answer(e: &SessionError) -> Answer<String> {
         SessionError::BaseDiffers { .. } => Exit::Refused,
         // Spec 214 section 3.1: finished work is kept until a person says.
         SessionError::WorkNotTakenOver { .. } => Exit::Refused,
+        // Spec 154 section 3.3: no Execution block, so no attempt.
+        SessionError::NoBlock { .. } => Exit::Refused,
     };
     Answer::new(e.to_string(), exit, e.to_string())
 }

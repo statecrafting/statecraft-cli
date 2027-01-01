@@ -1,0 +1,358 @@
+//! An attempt of a run started under a delegation (spec 154 sections 3.1 to
+//! 3.3): which run it belongs to, and the Execution block asked of the cell
+//! last of all before its intent.
+//!
+//! What was sent and what came back is kept in `executions/` of the product
+//! home, outside the directories a launch creates: a number a mint was sent
+//! under is not used again, and a host the cell has tied to a delegation
+//! presents no person's token for it again.
+
+use crate::application::Response;
+use crate::decision::refused;
+use crate::execution_block::{self, Block, MISMATCH};
+use crate::host_key;
+use serde_json::{Value, json};
+use statecraft_hosted::SystemClock;
+use statecraft_hosted::declaration::{Declaration, PATH};
+use statecraft_hosted::executions::{self, Attempt, Mint, NoChain, Refusal};
+use statecraft_hosted::http::Http;
+use statecraft_run::record::Chain;
+use statecraft_run::spec_return;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// The directory of the product home this keeps its file in.
+const DIR: &str = "executions";
+const FILE: &str = "blocks.jsonl";
+
+/// The chain's file, beside the attempt's launch records.
+pub const CHAIN_FILE: &str = "delegation-chain";
+
+/// The word for a host the cell has not tied to the delegation.
+const UNBOUND: &str = "delegation-host-unbound";
+const EXPIRED: &str = "delegation-expired";
+
+/// What an attempt does at the cell, in the words of the platform's closed
+/// list: it registers its revision and submits its records (section 3.7).
+const OPERATIONS: [&str; 2] = ["evidence.submit", "repository.revision.register"];
+
+/// The account reference sent for spec 101's single token.
+const SINGLE_TOKEN: &str = "default";
+
+/// A delegation id is 64 lowercase hexadecimal digits.
+#[must_use]
+pub fn is_delegation_id(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Section 5 item 9: the run a new attempt under `delegation` joins, its
+/// latest run of `spec` while no pull request of that run has ended.
+#[must_use]
+pub fn open_run(
+    chain: &Chain,
+    delegation: &str,
+    spec: &str,
+    return_id: Option<&str>,
+) -> Option<String> {
+    use statecraft_review::account::Delivery;
+    let run = spec_return::latest_delegated(chain, delegation, spec, return_id)?;
+    let fold = statecraft_run::review::fold(chain, &run);
+    let ended = statecraft_run::session::runs(chain)
+        .iter()
+        .find(|r| r.id == run)?
+        .attempts
+        .iter()
+        .any(|a| matches!(fold.delivery(a.number), Delivery::Merged | Delivery::Closed));
+    (!ended).then_some(run)
+}
+
+/// A new run's id (section 3.11): the spec's id and 128 random bits.
+///
+/// # Errors
+///
+/// The operating system gave no random bits.
+pub fn new_run_id(spec: &str) -> Result<String, String> {
+    let mut bits = [0u8; 16];
+    getrandom::getrandom(&mut bits)
+        .map_err(|e| format!("the operating system's random source is unavailable: {e}"))?;
+    Ok(format!("{spec}.{}", hex::encode(bits)))
+}
+
+/// What every mint of one launch has in common.
+pub struct Delegated {
+    home: PathBuf,
+    host: PathBuf,
+    declared: Declaration,
+    delegation: String,
+    run: String,
+    spec: String,
+    sent: u32,
+}
+
+/// The reason when the product could not keep what it has to: a failure, and
+/// no refusal of the cell's.
+const NOT_KEPT: &str = "execution-block-not-kept";
+
+/// The answer of an attempt that got no block.
+#[must_use]
+pub fn no_block_answer(word: &str, detail: &str) -> Response {
+    if word == NOT_KEPT {
+        crate::application::failed(&format!("{word}: {detail}"))
+    } else {
+        refused(word, detail)
+    }
+}
+
+/// A refusal's word, and what was met.
+type NoBlock = (String, String);
+
+/// What was kept in the product home `home`. No file is nothing kept; one that
+/// is there and does not read is never taken for that. A line that does not
+/// read, which a crash in the middle of a write leaves, says nothing.
+fn kept(home: &Path) -> Result<Vec<Value>, NoBlock> {
+    let path = home.join(DIR).join(FILE);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(not_kept(&path, &e)),
+    };
+    Ok(bytes
+        .split(|b| *b == b'\n')
+        .filter_map(|line| serde_json::from_slice(line).ok())
+        .collect())
+}
+
+/// The highest number a mint was sent under for `run`, 0 for none. It writes
+/// nothing, so a dry run asks it too.
+///
+/// # Errors
+///
+/// The answer `run` gives when what was kept does not read.
+pub fn highest_sent(home: &Path, run: &str) -> Result<u32, Response> {
+    let kept = kept(home).map_err(|(word, detail)| no_block_answer(&word, &detail))?;
+    Ok(kept
+        .iter()
+        .filter(|line| line["asked"]["run"] == run)
+        .filter_map(|line| line["asked"]["attempt"].as_u64())
+        .filter_map(|n| u32::try_from(n).ok())
+        .max()
+        .unwrap_or(0))
+}
+
+impl Delegated {
+    /// What is checked on this host before anything of the attempt is
+    /// prepared: the declaration committed at `base` and a host key that
+    /// signs.
+    ///
+    /// # Errors
+    ///
+    /// The answer `run` gives.
+    pub fn admit(
+        root: &Path,
+        home: &Path,
+        base: &str,
+        delegation: &str,
+        run: &str,
+        spec: &str,
+    ) -> Result<Self, Response> {
+        let bytes = statecraft_run::trusted_git::output(root, &["show", &format!("{base}:{PATH}")])
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| out.stdout)
+            .ok_or_else(|| {
+                refused(
+                    "no-hosted-declaration",
+                    format!("{PATH} is not committed at {base}; it names the cell and the repository id a delegated run needs"),
+                )
+            })?;
+        let declared = Declaration::parse(&bytes)
+            .map_err(|e| refused("no-hosted-declaration", e.to_string()))?;
+        let host = host_key::host_dir().unwrap_or_default();
+        host_key::current_identity_in(&host).map_err(|why| refused("host-key-unusable", why))?;
+        // Made before the boundary lists what of the home it protects.
+        std::fs::create_dir_all(home.join(DIR)).map_err(|e| {
+            crate::application::failed(&format!("{}: {e}", home.join(DIR).display()))
+        })?;
+        Ok(Self {
+            sent: highest_sent(home, run)?,
+            home: home.to_path_buf(),
+            host,
+            declared,
+            delegation: delegation.to_string(),
+            run: run.to_string(),
+            spec: spec.to_string(),
+        })
+    }
+
+    fn file(&self) -> PathBuf {
+        self.home.join(DIR).join(FILE)
+    }
+
+    fn keep(&self, event: &str, host: &str, asked: &Mint) -> Result<(), NoBlock> {
+        use std::io::{Read, Seek, SeekFrom};
+        use std::os::unix::fs::OpenOptionsExt;
+        let line = json!({
+            "event": event,
+            "host": host,
+            "asked": serde_json::from_slice::<Value>(&asked.body()).unwrap_or_default(),
+        });
+        let path = self.file();
+        std::fs::OpenOptions::new()
+            .create(true)
+            .read(true)
+            .append(true)
+            .mode(0o600)
+            .open(&path)
+            .and_then(|mut f| {
+                // A torn last line is ended first, so that this record reads.
+                let mut last = *b"\n";
+                if f.metadata()?.len() > 0 {
+                    f.seek(SeekFrom::End(-1))?;
+                    f.read_exact(&mut last)?;
+                }
+                let start = if last == *b"\n" { "" } else { "\n" };
+                f.write_all(format!("{start}{line}\n").as_bytes())?;
+                f.sync_all()
+            })
+            .map_err(|e| not_kept(&path, &e))
+    }
+
+    /// The highest number a mint was sent under for this run.
+    #[must_use]
+    pub fn sent(&self) -> u32 {
+        self.sent
+    }
+
+    /// Whether the cell gave this host a block under this delegation before.
+    fn tied(&self, host: &str) -> Result<bool, NoBlock> {
+        Ok(kept(&self.home)?.iter().any(|line| {
+            line["event"] == "minted"
+                && line["host"] == host
+                && line["asked"]["delegation"] == self.delegation.as_str()
+        }))
+    }
+
+    /// The block of attempt `number`, placed on `account`: what the intent
+    /// records of it. The chain's bytes go to `records`.
+    ///
+    /// # Errors
+    ///
+    /// The refusal's word and what was met. Nothing was launched.
+    pub fn mint(
+        &self,
+        number: u32,
+        account: Option<&str>,
+        records: &Path,
+    ) -> Result<Value, NoBlock> {
+        let asked = Mint {
+            of: Attempt {
+                delegation: self.delegation.clone(),
+                repository: self.declared.repository.clone(),
+                run: self.run.clone(),
+                attempt: number,
+            },
+            spec: self.spec.clone(),
+            provider: "anthropic".into(),
+            provider_account: account.unwrap_or(SINGLE_TOKEN).to_string(),
+            operations: OPERATIONS.map(str::to_string).to_vec(),
+        };
+        let (host_id, _) = self.identity()?;
+        let first = !self.tied(&host_id)?;
+        self.keep("sent", &host_id, &asked)?;
+        let chain = self.ask(&asked, first)?;
+        // Read again: the key may have been rotated while the cell answered.
+        let (host_id, key) = self.identity()?;
+        let mismatch = |why: String| (MISMATCH.to_string(), why);
+        let block = execution_block::read(&chain).map_err(mismatch)?;
+        block.is_for(&asked, &host_id, &key).map_err(mismatch)?;
+        self.keep("minted", &host_id, &asked)?;
+        let path = records.join(CHAIN_FILE);
+        std::fs::create_dir_all(records)
+            .and_then(|()| host_key::create_new(&path, block.chain.as_bytes()))
+            .map_err(|e| not_kept(&path, &e))?;
+        Ok(recorded(&self.delegation, &block))
+    }
+
+    fn identity(&self) -> Result<(String, [u8; 32]), NoBlock> {
+        host_key::current_identity_in(&self.host).map_err(|why| ("host-key-unusable".into(), why))
+    }
+
+    /// Ask the cell, with the person's token when it has not tied this host
+    /// to the delegation, or says that it has not.
+    fn ask(&self, asked: &Mint, first: bool) -> Result<String, NoBlock> {
+        let http = Http::new();
+        let cell = &self.declared.cell;
+        let sign = |method: &str, path: &str, body: &[u8]| {
+            host_key::sign_request_in(&self.host, method, path, body, None)?
+                .map(|signed| signed.header())
+                .ok_or_else(|| "this host has no current key".to_string())
+        };
+        let with_person = || -> Result<Result<String, NoChain>, NoBlock> {
+            let person = crate::hosted::credential(&self.home, &http, &self.declared, &SystemClock)
+                .map_err(|e| (UNBOUND.to_string(), unbound(&e.to_string())))?;
+            Ok(executions::mint(&http, cell, Some(&person), &sign, asked))
+        };
+        let mut with_token = first;
+        let mut answer = if first {
+            with_person()?
+        } else {
+            executions::mint(&http, cell, None, &sign, asked)
+        };
+        if !with_token && says(&answer, UNBOUND) {
+            with_token = true;
+            answer = with_person()?;
+        }
+        // The attempt is recorded at the cell and its lease has lapsed.
+        if says(&answer, EXPIRED) {
+            answer = executions::renew(&http, cell, &sign, &asked.of);
+        }
+        answer.map_err(|no| match no {
+            NoChain::Unsigned(why) => ("request-not-sent".to_string(), why),
+            NoChain::Refused(r) if r.word == UNBOUND && with_token => {
+                (UNBOUND.to_string(), unbound(&r.to_string()))
+            }
+            NoChain::Refused(r) => (r.word.to_string(), r.to_string()),
+        })
+    }
+}
+
+fn says(answer: &Result<String, NoChain>, word: &str) -> bool {
+    matches!(answer, Err(NoChain::Refused(Refusal { word: said, .. })) if *said == word)
+}
+
+fn unbound(why: &str) -> String {
+    format!(
+        "{why}; the person the delegation is of signs in on this host with `hosted login` \
+         before its first run under it"
+    )
+}
+
+fn not_kept(path: &Path, e: &std::io::Error) -> NoBlock {
+    (NOT_KEPT.into(), format!("{}: {e}", path.display()))
+}
+
+/// The intent's member (section 3.1): the delegation, the chain's digest and
+/// the block's members.
+fn recorded(delegation: &str, block: &Block) -> Value {
+    json!({
+        "id": delegation,
+        "chainDigest": block.chain_digest,
+        "block": {
+            "repository": block.repository,
+            "spec": block.spec,
+            "run": block.run,
+            "attempt": block.attempt,
+            "branchPrefix": block.branch_prefix,
+            "host": block.host,
+            "hostKey": hex::encode(block.host_key),
+            "provider": block.provider,
+            "providerAccount": block.provider_account,
+            "operations": block.operations,
+            "issuedAt": block.issued_at,
+            "notAfter": block.not_after,
+        },
+    })
+}

@@ -662,3 +662,38 @@ fn a_run_with_an_id_of_its_own_is_offered_no_flag() {
     assert!(!text.contains("--discard-work"), "{text}");
     assert!(first.workspace.path.join("loose.txt").is_file());
 }
+
+/// Under a delegation the command names it, and so reaches the run.
+#[test]
+fn a_delegated_run_is_offered_the_flag_with_its_delegation() {
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    let intent = IntentDetail {
+        spec: Some("107-x"),
+        ..IntentDetail::default()
+    };
+    let begin = |chain: &mut Chain| {
+        session::begin_checked(
+            chain,
+            f.t(),
+            "107-x.0123456789abcdef0123456789abcdef",
+            "HEAD",
+            &FixedClock(0),
+            &intent,
+            None,
+            Some(session::Mint {
+                sent: 0,
+                ask: &mut |_| Ok(serde_json::json!({"id": "d1"})),
+            }),
+        )
+    };
+    let first = begin(&mut chain).unwrap();
+    work_in(&first);
+    refused_after_completing(&f, &mut chain, &first);
+    let text = begin(&mut chain).unwrap_err().to_string();
+    assert!(
+        text.ends_with("run <path> 107-x --delegation d1 --discard-work"),
+        "{text}"
+    );
+    assert!(first.workspace.path.join("loose.txt").is_file());
+}

@@ -229,6 +229,15 @@ pub enum SessionError {
         /// What discards the files.
         way_on: String,
     },
+    /// Spec 154 sections 3.1 and 3.3: a delegated attempt got no Execution
+    /// block. Refused before the attempt's intent, so no attempt is spent.
+    #[error("{word}: {detail}")]
+    NoBlock {
+        /// The refusal's word.
+        word: String,
+        /// What was met.
+        detail: String,
+    },
 }
 
 /// The subject a workspace preparation's intent and outcome carry (spec 093
@@ -495,7 +504,8 @@ fn follow_base(
     if let Some(attempt) = finished
         && !discard
     {
-        // The command names a spec and reaches the run of that name alone. A
+        // The command names a spec and reaches the run of that name, or under a
+        // delegation the delegation's run of it (spec 154 section 5 item 9). A
         // revision's own way on is a new return: its verb takes no flag.
         let way_on = if crate::spec_return::revision_of_run(chain, run_id).is_some() {
             "A revision takes no flag that discards them (--discard-work is `run <path> \
@@ -505,6 +515,12 @@ fn follow_base(
             format!(
                 "To discard the files and start afresh, add the flag: \
                  run <path> {run_id} --discard-work"
+            )
+        } else if let Some(delegation) = crate::spec_return::delegation_of_run(chain, run_id) {
+            format!(
+                "To discard the files and start afresh, add the flag: \
+                 run <path> {} --delegation {delegation} --discard-work",
+                crate::spec_return::spec_of_run(chain, run_id)
             )
         } else {
             "No flag discards the files of a run that is not named after its spec; a new run \
@@ -765,14 +781,56 @@ pub fn begin_with(
     clock: &dyn Clock,
     intent: &IntentDetail<'_>,
 ) -> Result<Session, SessionError> {
-    begin_checked(chain, target, run_id, base_revision, clock, intent, None)
+    begin_checked(
+        chain,
+        target,
+        run_id,
+        base_revision,
+        clock,
+        intent,
+        None,
+        None,
+    )
 }
 
 /// Admission callback, invoked before the attempt intent becomes durable.
 pub type BoundaryCheck<'a> = dyn FnMut(&Workspace, u32) -> Result<(), String> + 'a;
 
+/// Spec 154 section 3.1: what a delegated attempt asks of the cell, last of
+/// all before its intent.
+pub struct Mint<'a> {
+    /// The highest number a mint was already sent under for this run. The
+    /// attempt takes a higher one, whatever became of that mint.
+    pub sent: u32,
+    /// Asks for the attempt's block, and answers what the intent records of
+    /// it under [`crate::spec_return::DELEGATION_KEY`]; or the refusal's word
+    /// and detail.
+    pub ask: &'a mut dyn FnMut(u32) -> Result<serde_json::Value, (String, String)>,
+}
+
+/// The number the next attempt of `run_id` takes: after the highest one
+/// recorded, and after `sent`, the highest a mint was sent under (spec 154
+/// section 3.1).
+#[must_use]
+pub fn next_number(chain: &Chain, run_id: &str, sent: u32) -> u32 {
+    runs(chain)
+        .iter()
+        .find(|r| r.id == run_id)
+        .map_or(1, |r| r.next_attempt())
+        .max(sent.saturating_add(1))
+}
+
+/// Remove what was prepared for a run that never had an attempt (spec 154
+/// section 3.3): its workspace and its private branch.
+fn remove_unused(target: &Path, workspace: &Workspace) -> Result<(), WorkspaceError> {
+    workspace::release(target, workspace)?;
+    workspace::delete_branch(target, workspace)
+}
+
 /// Prepare under a distinct effect intent, then admit the exact boundary.
-/// A refusal records the preparation effect but appends no attempt.
+/// A refusal records the preparation effect but appends no attempt. `mint`,
+/// for a delegated attempt, is asked once the boundary is admitted and its
+/// preparation is recorded.
 #[allow(clippy::too_many_arguments)]
 pub fn begin_checked(
     chain: &mut Chain,
@@ -782,6 +840,7 @@ pub fn begin_checked(
     clock: &dyn Clock,
     intent: &IntentDetail<'_>,
     mut check: Option<&mut BoundaryCheck<'_>>,
+    mint: Option<Mint<'_>>,
 ) -> Result<Session, SessionError> {
     let IntentDetail {
         contract,
@@ -814,8 +873,7 @@ pub fn begin_checked(
     }
 
     let base_commit = workspace::resolve_base(target, base_revision)?;
-    let existing = runs(chain).into_iter().find(|r| r.id == run_id);
-    let number = existing.map_or(1, |r| r.next_attempt());
+    let number = next_number(chain, run_id, mint.as_ref().map_or(0, |m| m.sent));
     let timestamp = rfc3339_utc(clock.now_unix());
     // Spec 019 section 3.6: a manifest for another attempt binds nothing, so
     // it refuses before any effect rather than being recorded.
@@ -912,6 +970,23 @@ pub fn begin_checked(
     } else {
         None
     };
+    let delegation = match mint {
+        None => None,
+        Some(mint) => match (mint.ask)(number) {
+            Ok(recorded) => Some(recorded),
+            Err((word, mut detail)) => {
+                let begun = runs(chain)
+                    .iter()
+                    .any(|r| r.id == run_id && !r.attempts.is_empty());
+                if let Some(workspace) = prepared.as_ref().filter(|_| !begun)
+                    && let Err(e) = remove_unused(target, workspace)
+                {
+                    detail.push_str(&format!("; the workspace prepared for it is left: {e}"));
+                }
+                return Err(SessionError::NoBlock { word, detail });
+            }
+        },
+    };
 
     chain.append(
         &format!("{run_id}/{number}/intent"),
@@ -939,6 +1014,9 @@ pub fn begin_checked(
                 });
                 if let Some(spec) = spec {
                     detail[crate::spec_return::SPEC_KEY] = spec.into();
+                }
+                if let Some(delegation) = delegation {
+                    detail[crate::spec_return::DELEGATION_KEY] = delegation;
                 }
                 if let Some(account) = provider_account {
                     detail["providerAccount"] = account.clone();
@@ -1313,6 +1391,7 @@ mod tests {
             &FixedClock(0),
             &IntentDetail::default(),
             Some(&mut refuse),
+            None,
         );
         assert!(matches!(result, Err(SessionError::Boundary(_))));
         assert!(live_attempt(&chain).is_none());
@@ -1328,6 +1407,7 @@ mod tests {
             &FixedClock(1),
             &IntentDetail::default(),
             Some(&mut admit),
+            None,
         )
         .unwrap();
         assert_eq!(session.attempt, 1);
