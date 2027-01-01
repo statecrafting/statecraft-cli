@@ -862,9 +862,9 @@ dependencies = [
 
 [[package]]
 name = "serde-saphyr"
-version = "3.1.0"
+version = "3.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5587fbafefea75483aab6909a20bb990d235b20b98e9d021e41c761cc9b38d02"
+checksum = "34d6267b8456f3b735f8b11b9ac358f269f18fddcc948ec588f0fa64cfc230fe"
 dependencies = [
  "annotate-snippets",
  "encoding_rs_io",
@@ -970,9 +970,9 @@ checksum = "5b3dc8af474f516a851ff4bd12db780f948b9250ad37211e4eec0bccea54e01b"
 
 [[package]]
 name = "spec-spine-core"
-version = "0.34.0"
+version = "0.36.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50ca3d2a8e14981f817a6055848ebba7ae2a90a1645cd370b04ebc6984069a74"
+checksum = "5966f9e6fe4fd6816f403ffdbf4ea74682a9c44e995afa945d0506a1a7cf43a7"
 dependencies = [
  "glob",
  "serde",
@@ -985,9 +985,9 @@ dependencies = [
 
 [[package]]
 name = "spec-spine-types"
-version = "0.34.0"
+version = "0.36.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a773ba1d269582a5700e6dc91b6a4f46fde8645d2cda6255b7ec47d72584fc94"
+checksum = "9f77df0e9783606455ae9f7ecaec942d26a0e701a3bdee571ff4423a16296ab7"
 dependencies = [
  "serde",
  "serde-saphyr",

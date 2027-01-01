@@ -1017,3 +1017,78 @@ no product code or test changes.
 **Consequence if rejected.** Both pins return to `=0.33.0` through the same
 consented route with a build linking 0.33.0, the lockfile is restored, and
 0.33.0 regenerates the index.
+
+### 2027-01-01: 0.36.0
+
+This adoption passes over 0.35.0. `env upgrade` withholds the setup profile when a
+repository's exact pin differs from the linked `spec-spine-core`, so the next
+release of this product links 0.36.0 and can upgrade a repository pinned to it. The
+CLI pin and the linked core move together as one producer identity. The owner
+decides this adoption.
+
+The pin moved through spec `033`'s consented route: `init plan . --spine
+'=0.36.0'` reported one authored value edit (bytes 1282 to 1289 of
+`spec-spine.toml`) and every rendered file unchanged, under plan identity
+`spine-init:d5494178…9167`, and `init apply` with that identity wrote it and
+recorded it in `.statecraft/environment.json`'s `spinePin`. The binary for that
+step was this change's own build, which links 0.36.0.
+
+*Identity.* Tag `v0.36.0` is annotated and signed. `git tag -v` reports a good
+ED25519 signature from the producer owner's key (`SHA256:h51+SsiQ…jEg`). It
+targets `fcf4ab7f37058927a26d0ab9b67b0129a8286835`.
+
+| Crate | Registry checksum (= downloaded `.crate`, = index, = `Cargo.lock`) |
+|---|---|
+| `spec-spine-cli` | `e6f428c1…2142` (not in `Cargo.lock`; installed only) |
+| `spec-spine-core` | `5966f9e6…43a7` |
+| `spec-spine-types` | `9f77df0e…6ab7` |
+
+Each crate records `fcf4ab7f` in `.cargo_vcs_info.json` with no `dirty` flag.
+Each unpacked source equals `git archive v0.36.0`'s `crates/<crate>`, and its
+`Cargo.toml.orig` equals the tree's. The binary used here is the one from the
+producer's attested release for macOS on arm64, `2409cda1…8848`.
+
+*The floor.* `DEFAULT_BYPASS_PREFIXES`, in `couple.rs`, and `cmd_config.rs`, the
+other file that names it, are unchanged since `v0.34.0`. The one change in
+`couple.rs` makes a function visible inside its crate.
+
+*Coupling.* `couple` gives the same exit code, 0, under 0.34.0 and 0.36.0 over
+the fourteen most recent merged changes ending at `41cff1bc`. Each version ran in
+its own clone, with shards written by that version. With one line added to every
+source, script and document file and no spec edited, both versions refuse the same
+823 paths.
+
+*Exit codes.* After a re-index, thirteen other repositories, each with `check
+--fail-on-unresolved` and `lint`, give the same exit codes under both versions. The
+output is the same too, apart from the version string and one note in one
+repository: `L-019` names an acceptance command that holds the old pin as a literal.
+
+*A reader of `--json` (spines 254 and 255).* Read documents move from `0.13.0` to
+`0.16.0`, and each has its own `documentVersion`. This product checks the version of
+one of them, `scope evaluate`. It decides on `documentVersion`, and 0.36.0 answers
+`1.0.0`, which it accepts. The change report of `delta` keeps its `0.3.0`. Verdicts
+move from `1.1.0` to `1.2.0`.
+
+*What else 0.35.0 and 0.36.0 change that a reader here may meet.*
+
+- **`lint` warns about a `created` value that is not a date (`L-021`, spine 243).**
+  Every spec here has one.
+- **A failed write to standard output exits 4, not 3 (spine 245).**
+- **`verify` says whose acceptance block ran** when another spec carries it
+  (spine 245).
+- **`index overlap` compares two specs by territory (spine 244).** It is a read.
+- **The index carries `amendment_record` (spine 258).** No spec here uses that key.
+
+*The re-index.* No registry shard changes. The codebase index changes one content
+hash in its `inputs.json`, that of `spec-spine.toml`, and nothing else.
+
+*The library.* The lockfile moves the two spine crates, and `serde-saphyr`, the YAML
+parser they use, from 3.1.0 to 3.2.0. The declared toolchain floor stays 1.90, which
+0.36.0 declares.
+
+*What this does not do.* It adopts none of the optional capabilities of 0.35.0 and
+0.36.0, and no product code or test changes.
+
+**Consequence if rejected.** Both pins return to `=0.34.0` through the same
+consented route with a build linking 0.34.0, the lockfile is restored, and
+0.34.0 regenerates the index.

@@ -2,12 +2,12 @@
   "version": 2,
   "pins": {
     "product": "0.0.0",
-    "spec_spine": "0.34.0",
+    "spec_spine": "0.36.0",
     "adapters": {},
     "producer": {
       "name": "spec-spine-core",
-      "version": "0.34.0",
-      "checksum": "50ca3d2a8e14981f817a6055848ebba7ae2a90a1645cd370b04ebc6984069a74"
+      "version": "0.36.0",
+      "checksum": "5966f9e6fe4fd6816f403ffdbf4ea74682a9c44e995afa945d0506a1a7cf43a7"
     }
   },
   "entries": [
@@ -331,15 +331,15 @@
     }
   },
   "spinePin": {
-    "source": "0.33.0",
-    "target": "0.34.0",
-    "originalDigest": "3945309c717b8f10f8d61564590479c7a9d9c11d61d8b2951a461ef9954403c4",
+    "source": "0.34.0",
+    "target": "0.36.0",
+    "originalDigest": "1c5dfed4c38576d809628f26989e0fe2f16e020d025bb0f856213956dfc4f8d3",
     "valueRange": {
       "start": 1282,
       "end": 1289
     },
     "changes": true,
-    "planIdentity": "spine-init:e768de66092cd9155c8b99824caf6e6699770ce9a884ae1cde800c3c9e7fea69",
+    "planIdentity": "spine-init:d5494178db335e99933a1255295ffe47ffe718b0ac1b356d2376e9ec41c59167",
     "outcome": "written",
     "recorded": true
   }
