@@ -706,8 +706,8 @@ choices of the build:
 It is tested against the platform's vector, copied from statecrafting/statecraft
 at `2a9c9373`. Three choices of the build:
 
-- A listed word counts under any `4xx`. Under a `5xx` the answer is
-  `hub-required`, whatever it says.
+- At a mint a listed word counts under `4xx`, not `5xx`. At a renewal also
+  under `503` (since 2027-01-01).
 - A mint counts as lost when no answer arrived whole. An answer that arrived and
   cannot be read is not sent again.
 - Operations are compared as a set; the cell may list them in another order.

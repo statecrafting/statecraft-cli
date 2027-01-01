@@ -174,8 +174,15 @@ fn an_answer_without_a_listed_word_is_hub_required_and_is_never_quoted() {
             json!({"error": "host-request-replay-capacity"}),
             HUB_REQUIRED,
         ),
-        (503, json!({"error": "delegation-revoked"}), HUB_REQUIRED),
+        (
+            503,
+            json!({"error": "delegation-revoked"}),
+            "delegation-revoked",
+        ),
+        (503, json!({"error": "rate-limited"}), "rate-limited"),
+        (503, json!({}), HUB_REQUIRED),
         (500, json!({}), HUB_REQUIRED),
+        (500, json!({"error": "delegation-revoked"}), HUB_REQUIRED),
         (418, json!({"error": "a secret of the cell"}), HUB_REQUIRED),
         (200, json!({"chain": 7}), HUB_REQUIRED),
         (302, json!({"chain": "x"}), HUB_REQUIRED),
@@ -187,6 +194,11 @@ fn an_answer_without_a_listed_word_is_hub_required_and_is_never_quoted() {
         };
         assert_eq!((refusal.word, refusal.status), (word, Some(status)));
         assert!(!refusal.to_string().contains("secret"), "{refusal}");
+
+        // At a mint the same answer gives the same word, but under `503`.
+        let got = blocks::mint(&Http::new(), &origin(&cell), None, &sign, &asked(&v));
+        let word = if status == 503 { HUB_REQUIRED } else { word };
+        assert_eq!(refused(got), (word, Some(status)));
     }
 }
 
