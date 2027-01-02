@@ -2,12 +2,13 @@
 //! sections 3.3, 3.5 and 3.6; spec 184 section 3): from the registration its
 //! `tree` and whether it names a `base`, and for each decision the cell's
 //! record of its chain, its grant with the grant's own act, and a revocation;
-//! and, from the host records, the acceptance and the judges (section 3.4).
+//! and, from the host records, the authoring attempt's session (spec 216
+//! section 3.3), the acceptance and the judges (section 3.4).
 //!
 //! [`super::carriage`] has already failed a bundle whose signed parts do not
-//! agree, so what is missing here is only absent. The authoring attempt's own
-//! record and the owner key set are not read yet: without them every delegated
-//! decision counts as none, whatever this module supplies.
+//! agree, so what is missing here is only absent. The owner key set is not read
+//! yet: without it every delegated decision counts as none, whatever this
+//! module supplies.
 
 use std::collections::BTreeMap;
 
