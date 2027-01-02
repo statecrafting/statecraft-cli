@@ -246,6 +246,9 @@ fn dispatch(invocation: &Invocation) -> i32 {
             | Verb::HostCommitKeyInit
             | Verb::HostCommitKeyShow
             | Verb::HostCommitKeyRequest
+            | Verb::DelegateIdentityInit
+            | Verb::DelegateIdentityShow
+            | Verb::DelegateIdentityRemove
     ) {
         return host_key_verb(invocation.verb, &invocation.rest, format);
     }
@@ -932,7 +935,10 @@ fn dispatch(invocation: &Invocation) -> i32 {
         | Verb::HostKeyRotate
         | Verb::HostCommitKeyInit
         | Verb::HostCommitKeyShow
-        | Verb::HostCommitKeyRequest => host_key_verb(invocation.verb, &invocation.rest, format),
+        | Verb::HostCommitKeyRequest
+        | Verb::DelegateIdentityInit
+        | Verb::DelegateIdentityShow
+        | Verb::DelegateIdentityRemove => host_key_verb(invocation.verb, &invocation.rest, format),
         // Routed before the product home is opened (spec 121 section 3.2);
         // the arm exists only to keep this match exhaustive, and reaching it
         // would mean that early return was removed.
@@ -1160,8 +1166,8 @@ fn host_mode_verb(_verb: Verb, _rest: &[String], format: Format) -> i32 {
     emit(&statecraft_cli::host_key::refuse_unsupported(), format)
 }
 
-/// One spec 127 host key verb, or spec 150 commit-key verb, that reads the
-/// host directory and no product home.
+/// One spec 127 host key verb, spec 150 commit-key verb or spec 224 identity
+/// verb, that reads the host directory and no product home.
 fn host_key_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
     use statecraft_cli::host_key;
     let outcome = match verb {
@@ -1174,6 +1180,10 @@ fn host_key_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Verb::HostCommitKeyInit => statecraft_cli::commit_key::init(rest),
         Verb::HostCommitKeyShow => statecraft_cli::commit_key::show(rest),
         Verb::HostCommitKeyRequest => statecraft_cli::commit_key::request(rest),
+        // Spec 224: so do those of the machine that is to decide.
+        Verb::DelegateIdentityInit => statecraft_cli::delegate_identity::init(rest),
+        Verb::DelegateIdentityShow => statecraft_cli::delegate_identity::show(rest),
+        Verb::DelegateIdentityRemove => statecraft_cli::delegate_identity::remove(rest),
         _ => unreachable!("only the host key verbs that read no home are dispatched here"),
     };
     match outcome {

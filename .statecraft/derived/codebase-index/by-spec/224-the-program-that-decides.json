@@ -20,10 +20,30 @@
       "219-every-author-and-every-finding",
       "222-a-replaced-acceptance-keeps-its-author"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "specId": "224-the-program-that-decides",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "7362b71af431cf7e35c2bd26e079926b2f91a4a0e4e1d13df4bca9a5d7ab0fb6"
+  "shardHash": "ecee86a5733385bb01fc42ddbb4ce62df5d8b5e8fb09e864944d36b5fb28a9e7"
 }

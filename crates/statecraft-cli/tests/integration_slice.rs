@@ -526,6 +526,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // one tmux session of the person's own, list, attach and show change no
     // file, and none of them sends or publishes anything;
     // and one more with spec 211's `version`, which prints what the build
-    // fixed.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 129);
+    // fixed;
+    // and three more with spec 224's `delegate identity init`, `show` and
+    // `remove`, which write, read and delete only the machine's two files in
+    // the host directory, send nothing and decide nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 132);
 }

@@ -2,7 +2,7 @@
 id: "224-the-program-that-decides"
 title: "A machine a person has named decides a waiting review under that person's grant: one revision, one answer, signed with its own key, and whatever is unclear goes to the person"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-02"
 summary: >
   The command line's half of a delegated decision. `delegate decide` reads one
@@ -16,6 +16,9 @@ amends:
   - "006-command-surface"
   - "116-question-judge-runner-and-inputs"
   - "154-delegated-run-lifecycle"
+extends:
+  # The verbs and their tests.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "006-command-surface"
   - "038-hosted-client"
@@ -372,6 +375,19 @@ should see why the machine made it. Cost: a model's text stands in a record that
 **2027-01-02 (drafting): an unreadable answer is `leave`.** An answer that is read generously can be
 written by the change it is about. Cost: a model that gets the form wrong costs a pass and decides
 nothing.
+
+**2027-01-02 (implementation): what a client id may be.** 2 to 128 characters: lower case letters,
+digits, `.`, `_` and `-`, the first a letter or a digit. The id names two files, and ids that differ
+in case alone would be one file on many computers. Cost: a client with another id is registered
+again under one that fits.
+
+**2027-01-02 (implementation): one identity on a host.** `show` and `remove` name no client, so
+`init` is refused while the host holds a file of any. Cost: a host that decides under two machines'
+names is not possible.
+
+**2027-01-02 (implementation): the identity verbs come before the verb that decides.** Only
+`delegate decide` waits for section 3.9. The person needs the public key for the grant. Each answer
+says that the key decides nothing yet. Cost: a secret may lie on a host before anything uses it.
 
 ## 6. Open for the owner
 
