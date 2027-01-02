@@ -22,8 +22,18 @@
       "219-every-author-and-every-finding",
       "222-a-replaced-acceptance-keeps-its-author"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "224-the-program-that-decides",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-verbs-and-who-starts-them",
@@ -77,7 +87,7 @@
     "sectionDigests": {
       "1-purpose": "d65e80f813abaeae7ec0392c46c14301d341749f3fa434cab135c72e2d16db34",
       "2-territory": "4b4b22c0490613101f171aafb8f59db98456775701c2e5061d3728e36f7905c4",
-      "224-the-program-that-decides": "cebd9f861fe20922d2b6acdb64f395d01db7430c88f6e9e73532c9c677f9d592",
+      "224-the-program-that-decides": "f3e42489ec2a6258fda2255bd086d3f4ac8c54309e6039b6d3215404082ce8b7",
       "3-1-the-verbs-and-who-starts-them": "bba9adc971c29bf6d7e0eb6d90fd72d7df7dec558dc54b338413e9d6fbdf7fff",
       "3-10-the-amended-specs": "0271ca2a805b934b4d729c8958916dfff9b7228b36d5e9bce8c285774bce0a6a",
       "3-2-the-two-secrets": "6e9dfcf07d2da9a1290bd08bf2ae61cf60fe2399e34a5a9738880ca830578b81",
@@ -90,7 +100,7 @@
       "3-9-before-a-release-carries-it": "234c0ada446aa3b47c1eb2e9b7311c0adf1a2adbce1bf3c08c170a33a2c81683",
       "3-behavior": "1439a6ef4476395b2388b7057aa3caadfc32b814f12c408ea64801e45c2c1e58",
       "4-out-of-scope": "e29784bcbcb9f52c57ed9b2b32bd8c0345ca1e119fc69671395933f1c2d6af56",
-      "5-resolved-decisions": "20de0cefbd09257fa699be41de5dd26a7c5875488df748781f934fc32254ad72",
+      "5-resolved-decisions": "c21ef9b09f4d824f483727a277431d30041c1ff11e3780923d91aa12222e1691",
       "6-open-for-the-owner": "38d5521cd4cfa78a8d566e096be08f67c2086c7f9b4877f04247ce0f8e733634",
       "verification": "e278adbaeb4107c3dafca8b0cb03f5ebc86d7a68b8513c0076fd96e746b4d2c5"
     },
@@ -119,6 +129,6 @@
     "summary": "The command line's half of a delegated decision. `delegate decide` reads one registered revision and its evidence from the cell, lets a closed-off model session form an answer, and signs the act the cell returns with the machine's own key. It decides nothing that is critical, erased, unsigned or contradicted by a finding: those go to the person, with the reason. Its two secrets stay in the host directory and never reach the model session. No release carries it before the platform's matching texts are in force.\n",
     "title": "A machine a person has named decides a waiting review under that person's grant: one revision, one answer, signed with its own key, and whatever is unclear goes to the person"
   },
-  "shardHash": "7362b71af431cf7e35c2bd26e079926b2f91a4a0e4e1d13df4bca9a5d7ab0fb6",
+  "shardHash": "ecee86a5733385bb01fc42ddbb4ce62df5d8b5e8fb09e864944d36b5fb28a9e7",
   "specVersion": "1.11.0"
 }
