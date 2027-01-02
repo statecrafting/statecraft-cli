@@ -8,18 +8,25 @@
 //! itself, from the pinned owner credentials; the issuer's signatures are
 //! checked and prove nothing by themselves.
 //!
-//! The records a `spec.complete` or a `review.exception` rests on are not read
-//! yet, so an act of either kind never passes. No verb and no gate calls this
-//! module: a delegated act admits nothing until section 3.6 is built whole.
+//! Who wrote the change a `review.exception` decides on is read from the records
+//! its host signed (spec 218; `evidence`). A `spec.complete` never passes: the
+//! tree its records are about is the delivered commit's, and the recomputation of
+//! spec 187 that gives it is not built. No verb and no gate calls this module: a
+//! delegated act admits nothing until section 3.6 is built whole.
 //!
-//! What it cannot show is a revocation or a policy link the bundle leaves out.
+//! What it cannot show is a revocation, a policy link or a record the bundle
+//! leaves out.
 //!
 //! Pure, like the rest of this crate: no file, clock, entropy or network.
 
-use std::collections::BTreeMap;
+mod evidence;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
+use self::evidence::{Item, RawItem};
+use crate::admission::CandidateTree;
 use crate::attestation::Attestation;
 use crate::authority_chain::{Chain, ChainRefusal, Hex, InForce, RawAssertion, RawBundle};
 use crate::bundle::HUMAN_ACT;
@@ -32,7 +39,7 @@ use crate::hlc::Hlc;
 use crate::host::RootSetV3;
 use crate::human_act::Act;
 use crate::issuer::{IssuerEligibility, VerifiedRootSet};
-use crate::policy_link::Mode;
+use crate::policy_link::{Delegate as LinkDelegate, Mode};
 use crate::sign::{PublicKey, SignDomain, Signature};
 use crate::value::Value;
 
@@ -47,6 +54,10 @@ pub const FRESHNESS_MS: u64 = 24 * 60 * 60 * 1000;
 pub const MALFORMED: &str = "bundle-malformed";
 /// The word for a root set other than the pinned one.
 pub const ROOT_SET_NOT_PINNED: &str = "root-set-not-pinned";
+/// The word for records that do not show that others judged the change.
+pub const IS_AUTHOR: &str = "delegate-is-author";
+/// The word for a judge's findings about it.
+pub const JUDGE_FINDINGS: &str = "judge-findings";
 /// The word for a policy that does not name the delegate for the kind.
 const NOT_HELD: &str = "role-not-held";
 
@@ -89,7 +100,7 @@ struct Raw {
     grant: RawGrant,
     revocations: Vec<RawRevocation>,
     checkpoint: RawCheckpoint,
-    evidence: Vec<serde_json::Value>,
+    evidence: Vec<RawItem>,
     #[serde(rename = "rootSet")]
     root_set: Hex,
 }
@@ -125,6 +136,9 @@ pub struct DelegatedAct {
     revocations: Vec<DelegationRevoked>,
     checkpoint: Hlc,
     chain: RawBundle,
+    /// The records of the change, and those of them the act cites.
+    evidence: Vec<Item>,
+    cites: BTreeSet<Hash>,
     roots: VerifiedRootSet,
 }
 
@@ -140,10 +154,14 @@ pub struct Judged {
     /// Item 3: the links the act names are those in force at its time; `None`
     /// where the chain does not verify.
     pub policy: Option<Answer>,
-    /// Item 3: those in force name this delegate for the kind, and set no limit
-    /// on it that the bundle cannot show to be kept; `None` where the chain does
-    /// not verify.
+    /// Item 3: those in force name this delegate for the kind, and do not ask
+    /// for a judge's host where the kind has no judge; `None` where the chain
+    /// does not verify.
     pub mode: Option<Answer>,
+    /// The limits those links set on the kind that only the cell can check, of
+    /// `cap` and `distinct` in that order (spec 218 section 3.3). Nothing is
+    /// refused for one.
+    pub cell_only: Vec<&'static str>,
     /// Items 4 and 6: a pinned owner's assertion over the grant, which is the
     /// one grant of the delegation's chain.
     pub grant_assertion: Answer,
@@ -159,8 +177,8 @@ pub struct Judged {
     pub signature: Answer,
     /// Item 7: the act is at most 24 hours newer than the checkpoint.
     pub freshness: Answer,
-    /// Item 8: the independent records. None is asked of a `spec.ratify`, and
-    /// none is read yet for another kind.
+    /// Item 8: the independent records (spec 218 section 3.1). None is asked of
+    /// a `spec.ratify`, and none of a `spec.complete` is read yet.
     pub evidence: Answer,
     /// Item 9: the issuer's signatures under the pinned root set.
     pub issuer: Answer,
@@ -215,6 +233,16 @@ fn texts(v: &Value) -> Option<Vec<String>> {
         .iter()
         .map(|t| t.as_text().map(str::to_string))
         .collect()
+}
+
+/// The attestations an act cites: hex text, distinct and in bytewise order.
+fn cited(v: &Value) -> Option<BTreeSet<Hash>> {
+    let named = texts(v)?;
+    let read: Option<BTreeSet<Hash>> = named
+        .iter()
+        .map(|t| Hash::from_hex(t).ok().filter(|h| h.to_hex() == *t))
+        .collect();
+    read.filter(|_| named.is_sorted_by(|a, b| a < b))
 }
 
 /// An entry and the fact it commits.
@@ -342,15 +370,14 @@ impl DelegatedAct {
             && text(role, "id") == Some(delegation)
             && grant.act.id.to_hex() == delegation;
         // A `spec.ratify` cites no record and carries none.
-        let cites = act_map.as_map()?.contains_key("cites")
-            || act
-                .subject
-                .as_map()
-                .is_some_and(|s| s.contains_key("cites"));
-        let evidence = act.kind != "spec.ratify" || (raw.evidence.is_empty() && !cites);
-        if !one_record || !one_delegation || !evidence {
+        let cites = act_map.as_map()?.get("cites");
+        let in_subject = act.subject.as_map()?.contains_key("cites");
+        let none = raw.evidence.is_empty() && cites.is_none();
+        if !one_record || !one_delegation || in_subject || (act.kind == "spec.ratify" && !none) {
             return None;
         }
+        let cites = cites.map_or(Some(BTreeSet::new()), cited)?;
+        let evidence = Item::read_all(&raw.evidence, &cites)?;
         let checkpoint = Entry::decode(&raw.checkpoint.entry.0).ok()?;
         let at = checkpoint.body.hlc;
         let mut entries = vec![entry];
@@ -370,6 +397,8 @@ impl DelegatedAct {
             revocations,
             checkpoint: at,
             chain: raw.chain,
+            evidence,
+            cites,
             roots,
         })
     }
@@ -380,8 +409,10 @@ impl DelegatedAct {
     }
 
     /// Answer every condition of section 3.6 but the rest of item 10: that the
-    /// act's kind, decision and subject are the reason's is the caller's.
-    pub fn judge(&self, pins: &Pins) -> Judged {
+    /// act's kind, decision and subject are the reason's is the caller's. `tree`
+    /// is the tree of the change in front of the gate (spec 218 section 3.2), for
+    /// a kind whose records are about one.
+    pub fn judge(&self, pins: &Pins, tree: Option<&CandidateTree>) -> Judged {
         let chain = Chain::read_raw(&self.chain, pins).and_then(|c| {
             if c.tenant == self.act.tenant {
                 Ok(c)
@@ -393,12 +424,26 @@ impl DelegatedAct {
             let repository = self.act.subject_text("repository");
             c.in_force_at(self.act.issued_at, repository)
         });
+        let held = in_force.and_then(|f| self.held(f));
+        let critical = held.as_ref().is_some_and(|d| d.critical);
+        let limits = held
+            .as_ref()
+            .map_or([false; 2], |d| [d.cap.is_some(), d.distinct]);
         let grant = &self.grant;
         let id = grant.act.id.to_hex();
         let age = self.act.issued_at.saturating_sub(self.checkpoint.physical);
         Judged {
             policy: in_force.map(|f| ensure(self.names(f), "policy-not-in-force")),
-            mode: in_force.map(|f| self.delegated(f)),
+            mode: in_force.map(|_| match held {
+                None => Err(NOT_HELD),
+                // A ratification has no judge that could be on another host.
+                Some(_) => ensure(!critical || self.act.kind != "spec.ratify", NOT_ADMITTED),
+            }),
+            cell_only: ["cap", "distinct"]
+                .into_iter()
+                .zip(limits)
+                .filter_map(|(word, set)| set.then_some(word))
+                .collect(),
             chain: chain.map(|_| ()).map_err(ChainRefusal::word),
             grant_assertion: crate::authority_chain::owner_signed(
                 &grant.act,
@@ -430,7 +475,13 @@ impl DelegatedAct {
                 "signature-invalid",
             ),
             freshness: ensure(age <= FRESHNESS_MS, "delegated-act-stale"),
-            evidence: ensure(self.act.kind == "spec.ratify", "delegate-is-author"),
+            evidence: match self.act.kind.as_str() {
+                "spec.ratify" => Ok(()),
+                "spec.complete" => Err(NOT_ADMITTED),
+                _ => {
+                    evidence::independent(&self.evidence, &self.cites, tree, critical, &self.roots)
+                }
+            },
             issuer: self.issued(),
             binding: ensure(
                 self.act.cell == pins.cell
@@ -454,21 +505,18 @@ impl DelegatedAct {
         named.as_ref().and_then(Value::as_map) == Some(&want)
     }
 
-    /// Whether the links in force name this delegate, under this delegation, for
-    /// the act's kind, and without a limit: the bundle does not show whether a
-    /// `cap`, `distinct` or `critical` is kept, so an act under one is refused. An
-    /// override decides the kinds it names.
-    fn delegated(&self, in_force: Option<InForce<'_>>) -> Answer {
-        let f = in_force.ok_or(NOT_HELD)?;
+    /// What the links in force give this delegate, under this delegation, for the
+    /// act's kind, with the limits they set on it. An override decides the kinds
+    /// it names.
+    fn held(&self, in_force: Option<InForce<'_>>) -> Option<LinkDelegate> {
+        let f = in_force?;
         let of = |l: &crate::authority_chain::ChainLink| l.link.modes.get(&self.act.kind).cloned();
         match f.over.and_then(of).or_else(|| of(f.tenant)) {
-            Some(Mode::Delegate(d))
-                if d.principal == self.act.sub && d.delegation == self.grant.act.id =>
-            {
-                let limited = d.cap.is_some() || d.distinct || d.critical;
-                ensure(!limited, NOT_ADMITTED)
+            Some(Mode::Delegate(d)) => {
+                let named = d.principal == self.act.sub && d.delegation == self.grant.act.id;
+                named.then_some(d)
             }
-            _ => Err(NOT_HELD),
+            _ => None,
         }
     }
 

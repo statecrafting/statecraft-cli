@@ -39,10 +39,10 @@ use crate::via::{Submitter, Via};
 const DELEGATION_GRANT: &str = "delegation.grant";
 /// The subjects of an acceptance and of a judge's verdict (spec 082 section
 /// 3.5).
-const ACCEPTANCE: &str = "acceptance";
-const VERDICT: &str = "review-verdict";
+pub(crate) const ACCEPTANCE: &str = "acceptance";
+pub(crate) const VERDICT: &str = "review-verdict";
 /// The authoring attempt's own record of its session (spec 216 section 3.3).
-const SESSION: &str = "attempt-session";
+pub(crate) const SESSION: &str = "attempt-session";
 
 /// A `{ format, oid }` member of a registration; `None` for `null`, one absent
 /// and one that does not read.
@@ -220,16 +220,16 @@ fn issues(entry: &[u8], held: &BTreeMap<String, Vec<u8>>, attestation: Hash) -> 
 }
 
 /// One line of evidence of a run's record, as its host wrote and signed it.
-struct Line {
-    run: String,
-    attempt: String,
-    subject: String,
+pub(crate) struct Line {
+    pub(crate) run: String,
+    pub(crate) attempt: String,
+    pub(crate) subject: String,
     /// The record's own time.
     at: Hlc,
     /// The SHA-256 of its payload, which a verdict names an acceptance by.
-    digest: Hash,
+    pub(crate) digest: Hash,
     detail: serde_json::Value,
-    signer: RecordSigner,
+    pub(crate) signer: RecordSigner,
     /// The tree of the revision it was submitted for, by the cell's word.
     submitted: Option<CandidateTree>,
 }
@@ -239,6 +239,15 @@ impl Line {
     /// `Err` for one that does not read.
     fn read(record: &RunRecord) -> Result<Option<Line>, ()> {
         let bytes = record.bytes.as_deref().ok_or(())?;
+        Line::of_bytes(bytes, record.signer.clone(), record.submitted.clone())
+    }
+
+    /// The same from a record's bytes, and who signed it.
+    pub(crate) fn of_bytes(
+        bytes: &[u8],
+        signer: RecordSigner,
+        submitted: Option<CandidateTree>,
+    ) -> Result<Option<Line>, ()> {
         let line: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| ())?;
         let payload = line.get("payload").ok_or(())?;
         let text = |k: &str| payload.get(k).and_then(|v| v.as_str()).ok_or(());
@@ -256,16 +265,16 @@ impl Line {
             at: at.and_then(evidence_time).ok_or(())?,
             digest: Hash::from_hex(&digest).map_err(|_| ())?,
             detail: payload.get("detail").cloned().unwrap_or_default(),
-            signer: record.signer.clone(),
-            submitted: record.submitted.clone(),
+            signer,
+            submitted,
         }))
     }
 
-    fn text(&self, k: &str) -> Option<&str> {
+    pub(crate) fn text(&self, k: &str) -> Option<&str> {
         self.detail.get(k)?.as_str()
     }
 
-    fn of(&self, run: &str, attempt: &str) -> bool {
+    pub(crate) fn of(&self, run: &str, attempt: &str) -> bool {
         self.run == run && self.attempt == attempt
     }
 
@@ -302,7 +311,7 @@ impl Line {
 
 /// A tree id as a run's record writes it, without its object format, which its
 /// length gives: 40 hex digits are SHA-1, 64 are SHA-256.
-fn tree_of(oid: &str) -> Option<CandidateTree> {
+pub(crate) fn tree_of(oid: &str) -> Option<CandidateTree> {
     let format = match oid.len() {
         40 => "sha1",
         64 => "sha256",
@@ -356,7 +365,7 @@ fn authors(lines: &[Line], named: (&str, &str), tree: Option<&CandidateTree>) ->
 /// (spec 082 section 3.5), which its id numbers in the order of the run's
 /// record. Its time has to agree: a clock set back, or two at one time, leaves
 /// it open which is meant.
-fn in_force<'a>(lines: &'a [Line], (run, attempt): (&str, &str)) -> Option<&'a Line> {
+pub(crate) fn in_force<'a>(lines: &'a [Line], (run, attempt): (&str, &str)) -> Option<&'a Line> {
     let own: Vec<&Line> = lines
         .iter()
         .filter(|l| l.subject == ACCEPTANCE && l.of(run, attempt))
@@ -374,7 +383,7 @@ fn in_force<'a>(lines: &'a [Line], (run, attempt): (&str, &str)) -> Option<&'a L
 /// in the bundle or names no tree are about the tree they were submitted for
 /// (spec 219 section 3.2), and about the candidate's when that is not stated
 /// either.
-fn judge(
+pub(crate) fn judge(
     line: &Line,
     lines: &[Line],
     acceptance: Option<&Line>,

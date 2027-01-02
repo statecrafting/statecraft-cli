@@ -346,7 +346,7 @@ impl Line {
     }
 
     /// What the cell recorded of it: the record and the revision it is for.
-    fn claim(&self) -> Value {
+    pub fn claim(&self) -> Value {
         let mut claim = artifact("statecraft-cli/run-record", &self.bytes());
         let Value::Map(m) = &mut claim else {
             unreachable!()
@@ -413,6 +413,10 @@ pub fn verdict(second: u32, word: &str, session: &str, acceptance: &str) -> Line
 /// Every host enrolled by the root set, but for the authoring one where an act
 /// enrols its key.
 fn pinned(author: bool) -> VerifiedRootSet {
+    hosts(author).verify().unwrap()
+}
+
+pub fn hosts(author: bool) -> RootSetV3 {
     let owner = owner();
     let enrolled = |host: &str| {
         let payload = HostPayload::Enrolment(HostEnrolment {
@@ -438,8 +442,6 @@ fn pinned(author: bool) -> VerifiedRootSet {
         commit_key_enrolments: None,
         commit_key_revocations: None,
     }
-    .verify()
-    .unwrap()
 }
 
 /// What is erased of the bundle's artifacts.
@@ -669,19 +671,24 @@ pub struct Built {
 }
 
 /// The cell takes a record, its signature line first.
+/// The line by which `host` signs a record's `bytes`.
+pub fn host_line(host: &str, bytes: &[u8]) -> Vec<u8> {
+    let hash = format!("sha256:{}", "0".repeat(64));
+    HostSignatureLine::sign(
+        &signer(host),
+        HostDomain::RunRecord,
+        host,
+        bytes,
+        Some(&hash),
+    )
+    .unwrap()
+    .to_bytes()
+}
+
 fn put(r: &mut Repo, kept: &mut BTreeMap<String, Vec<u8>>, line: &Line) {
     let bytes = line.bytes();
     if let Some(host) = line.signed {
-        let hash = format!("sha256:{}", "0".repeat(64));
-        let signature = HostSignatureLine::sign(
-            &signer(host),
-            HostDomain::RunRecord,
-            host,
-            &bytes,
-            Some(&hash),
-        )
-        .unwrap()
-        .to_bytes();
+        let signature = host_line(host, &bytes);
         r.attest(
             ARTIFACT,
             artifact("statecraft-cli/host-signature", &signature),
