@@ -1,0 +1,95 @@
+{
+  "record": {
+    "amends": [
+      "170-admission-policy-v3"
+    ],
+    "created": "2027-01-02",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "082-judges-and-decision",
+      "123-run-record-submission",
+      "170-admission-policy-v3",
+      "190-delegated-bundle-reader",
+      "216-acceptance-without-a-session"
+    ],
+    "id": "219-every-author-and-every-finding",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-every-author",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Every attempt with an acceptance of the candidate's tree in force, format included and whatever its word, is an author; each author's session is read from its own `attempt-session` record, and a delegated decision counts only where each judge record it counts on names a session other than every author's and, for a critical kind, comes from a host other than every author's or from the cell, and the decision's own `via.execution` names no author."
+      },
+      {
+        "anchor": "3-2-every-finding",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A judge record with `findings` about the candidate bars a delegated decision, whatever acceptance it names and whoever signed it: one whose acceptance has the candidate's tree, format included, or whose acceptance cannot be read or names no tree and which was submitted for a revision of that tree; no waiver is read."
+      },
+      {
+        "anchor": "3-3-what-the-bundle-shows",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Both rules are read over the whole bundle, the records submitted for other revisions included; a run record that is erased or does not read leaves every delegated decision of the bundle uncounted, unless what is left shows that it is no run record; and each delegated decision that counts is reported with the sentence that what was recorded before the decided revision is the cell's word; no release counts a delegated decision before the cell itself compares every author and reads every finding."
+      },
+      {
+        "anchor": "3-4-a-record-that-came-in-after-the-admission",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Where a delegated decision is among the decisions and the recorded admission does not follow from the whole bundle but follows from the records before its own entry, the reader answers that it is not reproduced and names the later record, never that it diverges and never success."
+      },
+      {
+        "anchor": "3-6-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs",
+          "crates/statecraft-envelope/src/bundle/evidence.rs",
+          "crates/statecraft-envelope/tests/decision_bundle.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.6's table gives the result that row names, over bundles made with throwaway keys."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "b86c9faa3d12728c490b4d9697825973701eefd534e4164fbcdbc12fd62d3caa",
+      "2-territory": "6a624c7c27cf357c7d15953bc623954be9a928513bae08b893ed28a141d62139",
+      "219-every-author-of-the-content-and-every-finding-about-it": "54e625a97bff886a135da7cb193af349cba02c83774ec1c2dc58f6d321f82f2b",
+      "3-1-every-author": "0ec1abe90c288f215dab80557da4d456de2d3d4a368b59a0a6990248eacfd9a6",
+      "3-2-every-finding": "64993958f77343903c3f6e4c844044f9fe101df145fc947851284cf4f109d102",
+      "3-3-what-the-bundle-shows": "e3687d6a7180cd10bafc2226fc568276a4ef780b48d6ea0de4a5b96a5f9f2db7",
+      "3-4-a-record-that-came-in-after-the-admission": "a4b53bcef189d27257a9329fb4ba2f51b117ab28ca89950a8e22d8d8e8fc9450",
+      "3-5-what-does-not-change": "2ec334814b1e85857915e79c353f130b4bd674cbca8b4f5ee86d45fabce8b0b3",
+      "3-6-scenarios": "06b9c9293f5a084ab80575ff0e9a15d1becb0449f18b9e59fb7151643f4b9734",
+      "3-7-the-platform": "2e6c7f181049f14f4f58243f5902e31c1a7e5fea7f1516a123b20b2b6d3b5fe1",
+      "3-behavior": "4d3a340f84fc11d694e092add3a187083f327aa1763c8affd86f6570271ac583",
+      "4-out-of-scope": "c374c28a9b47677217f6e4d8f1aff50cc37774f362ab2251794f6755d5fbd7e2",
+      "5-resolved-decisions": "6559aaae07c41b338beecd0f3d6b1437e37af4d5646f1100c8152e7cf224c2e6",
+      "6-open-for-the-owner": "13798b24a6cdab1b94994da68f0f4939f400e7fc20fd9e73951c380beef91835",
+      "verification": "39843c60560b41625f2d3612ae29aadd5f4a118ea271a21dccc39919681f49ad"
+    },
+    "sectionHeadings": [
+      "219: Every author of the content, and every finding about it",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Every author",
+      "3.2 Every finding",
+      "3.3 What the bundle shows",
+      "3.4 A record that came in after the admission",
+      "3.5 What does not change",
+      "3.6 Scenarios",
+      "3.7 The platform",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/219-every-author-and-every-finding/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 170 in two places where it reads too little. It compares the judges with the one attempt the registration names, although two attempts can have written the same content, so the first one's session could judge its own work. And it reads only findings that name the acceptance in force, so accepting the same content again sets an earlier judge's findings aside. Every attempt with an acceptance of the tree is now an author, and every finding about the tree bars. What the cell recorded before it registered the decided revision is not in the bundle, and the reader says so with each delegated decision it counts.\n",
+    "title": "A delegated decision's judges are compared with every attempt that wrote the content, and a judge's findings about the content bar it whatever acceptance they name"
+  },
+  "shardHash": "4fee0a95ea612ef8bea38b6bd1f33d515db32757925a806eb74172ffb56ef551",
+  "specVersion": "1.11.0"
+}

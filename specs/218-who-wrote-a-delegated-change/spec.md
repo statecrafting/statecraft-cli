@@ -95,7 +95,10 @@ The gate reads each author from them alone:
 **Every attempt with that tree is an author,** whatever its acceptance's word. An attempt
 can hand in the content an earlier one wrote without changing it, and one whose checks
 failed wrote its content too. Reading one of them would let a judge in another writer's
-session count.
+session count. An attempt whose acceptance in the evidence names no tree is an author too:
+the cell puts such a record there only where it was submitted for a revision of this tree.
+Its session is compared like any other, and the missing tree alone refuses nothing. An
+acceptance that cannot be read names no attempt, so its author's session is not known.
 
 The gate trusts the host's signature, compares the content with the change in front of
 it, and asks the cell nothing. The cell's own word for which run registered the change is
