@@ -289,7 +289,16 @@ fn a_link_outside_the_form_is_refused_whole() {
         "principal.suspend",
         "principal.resume",
         "admission.set",
+        "change.hold",
+        "change.land",
+        "host.hub-allow",
+        "host.key-enrol",
+        "host.key-revoke",
     ] {
+        assert!(
+            Link::decode(&encode(&modes(kind, t("owner")))).is_ok(),
+            "{kind}"
+        );
         for mode in [delegate(&[]), t("recorded")] {
             assert_eq!(
                 refusal(&modes(kind, mode)),
@@ -495,7 +504,19 @@ fn the_reset_link_is_exactly_strict() {
     assert!(read(&strict(&all)).is_strict_reset());
     assert!(!read(&strict(&all[1..])).is_strict_reset());
     assert!(!read(&tenant(1, None, &all)).is_strict_reset());
-    let mut named = all.clone();
-    named.push(("admission.set", t("owner")));
-    assert!(!read(&strict(&named)).is_strict_reset());
+    // A kind no preset names is none of a reset's, added or in another's place.
+    for late in [
+        "admission.set",
+        "change.hold",
+        "change.land",
+        "host.hub-allow",
+        "host.key-enrol",
+        "host.key-revoke",
+    ] {
+        let mut named = all.clone();
+        named.push((late, t("owner")));
+        assert!(!read(&strict(&named)).is_strict_reset(), "{late}");
+        named.remove(0);
+        assert!(!read(&strict(&named)).is_strict_reset(), "{late}");
+    }
 }

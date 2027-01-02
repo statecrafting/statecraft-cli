@@ -43,15 +43,20 @@ enum Rank {
 /// Every act kind a link may name, with its rule and what the `balanced` and
 /// `autonomous` presets give it; `strict` gives every kind to the owner.
 /// Sorted by name.
-const KINDS: [(&str, Rule, Rank, Rank); 23] = {
+const KINDS: [(&str, Rule, Rank, Rank); 28] = {
     use Rank::{Delegate as D, Owner as O, Recorded as R};
     use Rule::{Delegable, OwnerOnly, Recordable};
     [
         ("admission.set", OwnerOnly, O, O),
         ("call.allow", Delegable, O, D),
         ("call.deny", Delegable, D, D),
+        ("change.hold", OwnerOnly, O, O),
+        ("change.land", OwnerOnly, O, O),
         ("delegation.grant", OwnerOnly, O, O),
         ("delegation.revoke", OwnerOnly, O, O),
+        ("host.hub-allow", OwnerOnly, O, O),
+        ("host.key-enrol", OwnerOnly, O, O),
+        ("host.key-revoke", OwnerOnly, O, O),
         ("host.update", Delegable, O, D),
         ("policy.reset", OwnerOnly, O, O),
         ("policy.set", OwnerOnly, O, O),
@@ -73,8 +78,16 @@ const KINDS: [(&str, Rule, Rank, Rank); 23] = {
     ]
 };
 
-/// The one kind no preset names.
-const NOT_IN_PRESETS: &str = "admission.set";
+/// The kinds no preset names: they came after the presets, whose links keep
+/// their bytes. A kind a link does not name is the owner's.
+const NOT_IN_PRESETS: [&str; 6] = [
+    "admission.set",
+    "change.hold",
+    "change.land",
+    "host.hub-allow",
+    "host.key-enrol",
+    "host.key-revoke",
+];
 
 fn kind_of(name: &str) -> Option<&'static (&'static str, Rule, Rank, Rank)> {
     KINDS.iter().find(|k| k.0 == name)
@@ -496,8 +509,8 @@ impl Link {
         self.scope == Scope::Tenant
             && self.preset == Some(Preset::Strict)
             && self.latency.is_empty()
-            && self.modes.len() == KINDS.len() - 1
-            && !self.modes.contains_key(NOT_IN_PRESETS)
+            && self.modes.len() == KINDS.len() - NOT_IN_PRESETS.len()
+            && !NOT_IN_PRESETS.iter().any(|k| self.modes.contains_key(*k))
             && self.modes.values().all(|m| *m == Mode::Owner)
     }
 
