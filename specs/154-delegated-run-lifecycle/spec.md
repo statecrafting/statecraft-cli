@@ -831,5 +831,7 @@ cargo test -p statecraft-cli --locked --test delegated_run branch_outside_prefix
 cargo test -p statecraft-cli --locked --test delegated_run chainless_run_
 cargo test -p statecraft-cli --locked --test delegated_run expiry_and_revocation_
 cargo test -p statecraft-cli --locked --test delegated_run run_spec_
+cargo test -p statecraft-cli --locked --test delegated_run via_
+cargo test -p statecraft-cli --locked --test delegated_run delegated_loop_
 cargo test -p statecraft-loop --locked --test delegated_loop delegated_loop_
 ```
