@@ -2,7 +2,7 @@
 id: "219-every-author-and-every-finding"
 title: "A delegated decision's judges are compared with every attempt that wrote the content, and a judge's findings about the content bar it whatever acceptance they name"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2027-01-02"
 summary: >
   Amends spec 170 in two places where it reads too little. It compares the judges

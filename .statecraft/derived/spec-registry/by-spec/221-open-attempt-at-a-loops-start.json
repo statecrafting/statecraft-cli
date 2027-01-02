@@ -10,7 +10,7 @@
       "217-renewal-and-revocation"
     ],
     "id": "221-open-attempt-at-a-loops-start",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-behavior",
@@ -55,6 +55,6 @@
     "summary": "Corrects one row of spec 217's scenarios. For a run whose delegation is revoked and that has an attempt with no outcome, the row names `other-run-open` in every case. Spec 083 refuses a loop `live-attempt` before it looks for a spec to build, so that is the answer where the attempt is there when the loop starts. `other-run-open` is the answer where the attempt comes up while the loop runs. No code and no protection changes.\n",
     "title": "A loop that starts while an attempt has no outcome is refused with live-attempt, also where that attempt's delegation is revoked"
   },
-  "shardHash": "70bcf4bcc7a652acb961708ff1b20149a576cf67a7d2b80e7bc4f5f36e127749",
+  "shardHash": "a06d0db25ba30e081514a16956587b00977302a597e77a84f2a6259e1b7ba0b5",
   "specVersion": "1.11.0"
 }

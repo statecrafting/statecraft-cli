@@ -2,7 +2,7 @@
 id: "221-open-attempt-at-a-loops-start"
 title: "A loop that starts while an attempt has no outcome is refused with live-attempt, also where that attempt's delegation is revoked"
 status: approved
-implementation: pending
+implementation: complete
 created: "2027-01-02"
 summary: >
   Corrects one row of spec 217's scenarios. For a run whose delegation is
