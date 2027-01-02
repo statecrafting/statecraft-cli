@@ -285,6 +285,12 @@ where the cell states no tree for the revision they were submitted for. An autho
 session record is unsigned has none that serves: `authoring-record-unsigned`. Cost: an
 unclear record of an unrelated attempt can stop a delegate. A person then decides.
 
+**2027-01-02 (implementation): of several later records, the one named is found by halving.**
+Section 3.4 names one later record. The reader halves the list of them until it has one that
+changes the answer, so a long list costs few evaluations. Cost: where more than one record
+speaks against the admission, the one named is not always the first, and the answer does not
+say that there are others.
+
 ## 6. Open for the owner
 
 Nothing.
