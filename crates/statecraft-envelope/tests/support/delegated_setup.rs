@@ -307,9 +307,10 @@ const DELEGATE: &str = "bot-1";
 /// The tenant that owns the repository.
 pub const TENANT: &str = "tenant-1";
 pub const TREE: &str = "7ee07ee07ee07ee07ee07ee07ee07ee07ee07ee0";
-/// The host that ran the authoring attempt, and another that is enrolled too.
+/// The host that ran the authoring attempt, and two others that are enrolled too.
 pub const AUTHOR: &str = HOST;
 pub const OTHER: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2f";
+pub const THIRD: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d31";
 
 /// One line of a run's record, and the host whose key signs it.
 #[derive(Clone)]
@@ -443,7 +444,7 @@ pub fn verdict(second: u32, word: &str, session: &str, acceptance: &str) -> Line
     Line::new("review-verdict", second, detail)
 }
 
-/// The owner's root set, which also enrols both hosts' keys.
+/// The owner's root set, which also enrols the hosts' keys.
 /// Every host enrolled by the root set, but for the authoring one where an act
 /// enrols its key.
 fn pinned(author: bool) -> VerifiedRootSet {
@@ -468,9 +469,9 @@ pub fn hosts(author: bool) -> RootSetV3 {
     RootSetV3 {
         base: root_set(&owner, &issuer()),
         host_enrolments: if author {
-            vec![enrolled(AUTHOR), enrolled(OTHER)]
+            vec![enrolled(AUTHOR), enrolled(OTHER), enrolled(THIRD)]
         } else {
-            vec![enrolled(OTHER)]
+            vec![enrolled(OTHER), enrolled(THIRD)]
         },
         host_revocations: vec![],
         commit_key_enrolments: None,
