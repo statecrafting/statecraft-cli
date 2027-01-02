@@ -2,7 +2,7 @@
 id: "210-no-provider-without-its-supervisor"
 title: "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-30"
 summary: >
   Amends specs 003, 004 and 015. A supervisor that is killed or crashes can
