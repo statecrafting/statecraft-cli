@@ -59,7 +59,7 @@
       }
     ],
     "sectionDigests": {
-      "056-a-review-guide-in-the-ai-review-s-context": "bc3076753c5a821abf36fc738c136dba488628251cf2c04502a737525ddade74",
+      "056-a-review-guide-in-the-ai-review-s-context": "e42a20d6b9a73dae1785f24259b5072d37fdfb70aac1a0537cf6c29768568f1f",
       "1-purpose": "bc9fb7482c17a0cd0becc7affd32064e4b723f1488580590f2729e08456d1448",
       "2-territory": "32b7c5139e7c9253bc30d95bd238b0e685fa599cc3a8b316ab7f7cae6a8c3f9f",
       "3-1-two-documents-one-managed": "598292819fe62e50e5b914b043a1962c4e147eee091343ce70a638a2fa9009b0",
@@ -68,7 +68,7 @@
       "3-4-this-repository-s-guide": "5943c84032ad9a8cda52edccd5d365b8c8ecc6816e1c42a69e809033b2a6aacc",
       "3-behavior": "24c5ebbac24d4f082ca5d09860c774ab0e20368939608d2f90bf26e59fc6ec4b",
       "4-out-of-scope": "d2dfaa184ad880baeebb46ad3a4e1347b8e196c8599a40b1048bf5b7eeea42cc",
-      "5-resolved-decisions": "071960a29793e6d77671db67c8ded7e627ad0f6e11b7acfa90c137b8b37b3487",
+      "5-resolved-decisions": "cbf8421adc48998c42d642e67f0d35421daf776b9537f7a1b9f59f446006f217",
       "verification": "0829cdb4ff11d9f292909760acda6fb64e8b5dcc73b9d039adb88152ff825084"
     },
     "sectionHeadings": [
@@ -89,6 +89,6 @@
     "summary": "Amends spec 002's setup profile and spec 041's default governance context. The next github-actions-rust revision delivers a managed review guide at .statecraft/REVIEW.md, the reviewer's contract written once for every target, and adds it and a repository-authored REVIEW.md to the documents the AI review reads from the base commit. An absent REVIEW.md is recorded as absent, as any default document is. This repository's own REVIEW.md is an adaptation of preloop-ci's guide to Statecraft's conventions.\n",
     "title": "Setup profile: a managed review guide and a repository's own REVIEW.md in the AI review's governance context"
   },
-  "shardHash": "84061b782a9dedbcbfbd191d344bac79746fb846df7a2d7756d5011fe12c683b",
+  "shardHash": "f091f4fd10c674daccfd481cefed0190d037d09508f439298af9eff052cea216",
   "specVersion": "1.11.0"
 }

@@ -145,6 +145,10 @@ fixture copy.
 profile revision 55 the review is told which owner acts the gate requires (spec 215).
 `REVIEW.md` no longer calls the absence of an act on that list a finding.
 
+**2027-01-02: this repository's guide names the key `obligations`.** A review took it for an
+unknown key in a draft. `REVIEW.md` says that its presence is no finding, since the gate
+checks its form and its anchors, and that its content is still reviewed.
+
 ## Verification
 
 Ratified by the owner on 2026-10-31. Acceptance is run through

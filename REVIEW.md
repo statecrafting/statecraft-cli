@@ -102,3 +102,7 @@ of a refusal is itself written and signed.
 Formatting the gate already checks, a preference for another structure, a
 missing feature the spec does not require, and a claim about files the diff
 does not show. Say what the evidence shows and where.
+
+That a spec's frontmatter has the key `obligations` is not a finding either: it is a key
+of spec-spine's grammar, and the gate checks its form and its anchors. What an obligation
+says, and whether the change meets it, is reviewed like any other text.
