@@ -20445,14 +20445,15 @@ fn external_code() -> (&'static str, serde_json::Value) {
     )
 }
 
-/// Spec 220 sections 3.1 and 3.2: every job with steps ends by its limit, but
-/// for review-exception, and no job that calls a workflow names one.
+/// Spec 220 sections 3.1 and 3.2: every job with steps ends by its limit, and
+/// no job that calls a workflow names one.
 #[test]
 fn revision_fifty_six_limits_every_job_that_runs_steps() {
     let twenty = [
         "ci-gate",
         "governance",
         "preflight",
+        "review-exception",
         "secret-scan",
         "sg-scan",
         "supply-chain",
@@ -20462,7 +20463,6 @@ fn revision_fifty_six_limits_every_job_that_runs_steps() {
         twenty.iter().map(|j| (j.to_string(), Some(20))).collect();
     expected.insert("code".into(), Some(120));
     expected.insert("ai-review".into(), None);
-    expected.insert("review-exception".into(), None);
     assert_eq!(limits_with(&[]), expected);
     assert_eq!(limits_with(&[queue_param()]), expected);
     for minutes in [5, 75, 360] {
@@ -20545,6 +20545,23 @@ fn revision_fifty_six_ci_gate_blocks_on_a_job_its_limit_ended() {
         "secret-scan",
     ];
     for ended in ["cancelled", "timed_out"] {
+        // An approved exception whose job its limit ended admits nothing.
+        let ran = run_gate(
+            &repo,
+            "pull_request",
+            &needs(
+                &as_refs(&with(("review-exception", ended))),
+                Some("findings"),
+                false,
+            ),
+            "topic",
+        );
+        assert_eq!(ran.exit, 1, "{}", ran.text);
+        assert!(
+            ran.text.contains(&format!("(it ended '{ended}')")),
+            "{}",
+            ran.text
+        );
         for job in limited {
             let results: Vec<(&str, &str)> = limited
                 .iter()

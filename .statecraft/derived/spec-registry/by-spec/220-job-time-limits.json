@@ -55,14 +55,14 @@
     "sectionDigests": {
       "1-purpose": "668d42eb35383eec8e1c9a3e5e197ffe6559e73b9401239778564713fcdeb513",
       "2-territory": "11f85c4d65b96af9912d641a80cb1db69dba1c8d4d4f6f5b322962022d219cce",
-      "220-ci-jobs-end-by-a-time-limit": "ce90b4c42a0535388009ec561c5b2907643a1c301e97a13fe98507b468f917c6",
+      "220-ci-jobs-end-by-a-time-limit": "1e25406f4aa87099c25abc4fe37543cc20c93e276ea065df8e77ba4371f7ab21",
       "3-1-the-code-job": "409304c5ddbda661c250fc66eaa5857492c29e5b9f85b745a7490a82caa51610",
       "3-2-the-other-jobs": "57a8ad414769d721bd68eaf92a4a88c98c9f053eda5386f33a17c2ab45d1528c",
       "3-3-what-ci-gate-reads": "19d18c564c766e011f726b1cd0ae0f13ddb1d72b7608c06da82976fc6f07a9f4",
       "3-4-the-revision-and-the-upgrade": "97d4d1f312f9e75dd15ef4281b2056d2071e97bfff9911a91c86088353917f4d",
       "3-behavior": "5e483f32831392d8ba4495a60f8d86c4551b0dc93b0b7fafaf1b59d5c5560d73",
       "4-out-of-scope": "052ea224c8c666a1ab205b678e2a8b05ff561165b1e2c4217b8e8c228b402c1b",
-      "5-resolved-decisions": "00519ada1cb880a3986589a8d8ee07e11dea2799af89d93f0532082d8f18093f",
+      "5-resolved-decisions": "7bea83ffe04bb8088a16a2a7a1755d2cd4872f9d9c8ecc5004a86de18f24e495",
       "6-open-for-the-owner": "4e1f51f78f114daf05d8c7b235e379e8f2577c4d064240fd3b5cdf20b0829a4c",
       "verification": "63c56b5b14a7d4cbcea4c2dd1fd7d4bb0ec05d727822218876bdb5a68499225d"
     },
@@ -85,6 +85,6 @@
     "summary": "Amends spec 058's workflow. Only the AI review's job has a time limit today, so a job that hangs runs until GitHub ends it after six hours, and holds a self-hosted runner for as long. Revision 56 gives the code job 120 minutes, which a project can change with a setup parameter, and the profile's other jobs 20. A job that the limit ended is a failure at ci-gate and never a skip.\n",
     "title": "Setup profile revision 56: every job of the CI workflow ends by a time limit, and a job that the limit ended is red in ci-gate"
   },
-  "shardHash": "0c22cc8a3a86fb22de4abf59fb48850fbee56c75f23c03f86f9ed46b358ace77",
+  "shardHash": "7ff5cb664e6abd5ebeef1c878b153209d3938e301a6913254573e8e6bfa34be9",
   "specVersion": "1.11.0"
 }

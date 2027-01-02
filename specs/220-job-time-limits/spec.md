@@ -122,6 +122,12 @@ its approval counts has to be measured with a real approval first (section 3.2),
 approval is the owner's act. Cost: that one job can hold a runner for six hours if it hangs
 after the approval.
 
+**2027-01-02 (implementation): `review-exception` ends after 20 minutes too.** Measured with the
+owner's approval: a job with a limit of one minute waited 5 hours and 37 minutes for it, then ran
+and ended `success`. So the wait does not count, and section 3.2 asks for the limit. Revision 56
+carries it, since no release holds that revision yet. This replaces the entry above. Cost: a
+project that was set up from an unreleased build has the older text of revision 56.
+
 **2027-01-02 (owner's decision of that date, as recommended): the code job's default is 120
 minutes.** An honest run of 62 minutes has been measured, and a project that upgrades
 without reading this must not lose one. Cost: a project with few runners sets a lower value
