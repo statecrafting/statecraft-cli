@@ -2,7 +2,7 @@
 id: "213-localhost-cell"
 title: "A cell on this computer may be named localhost"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-31"
 summary: >
   Amends specs 038, 121 and 182. A cell over plain http is admitted only by a
