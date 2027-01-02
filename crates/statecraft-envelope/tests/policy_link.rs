@@ -1,16 +1,18 @@
 //! Spec 172 section 3.6.1: a policy link's exact form, and the disclosure
-//! record rebuilt from links. The three vectors are the platform's, byte for
-//! byte.
+//! record rebuilt from links. The vectors are the platform's, byte for byte.
 
 use serde_json::Value as Json;
 use statecraft_envelope::cbor::{decode, encode};
 use statecraft_envelope::hash::Hash;
+use statecraft_envelope::human_act::Act;
+use statecraft_envelope::passkey;
 use statecraft_envelope::policy_link::{Link, LinkRefusal, Standing, disclosure};
 use statecraft_envelope::value::Value;
 
 const LATENCY: &str = include_str!("vectors/policy-latency-v1.json");
 const DISCLOSURE: &str = include_str!("vectors/policy-disclosure-v1.json");
 const PRESET: &str = include_str!("vectors/policy-preset-v2.json");
+const COMMIT_ACTS: &str = include_str!("vectors/commit-acts-v1.json");
 
 fn vector(text: &str) -> Json {
     serde_json::from_str(text).unwrap()
@@ -519,4 +521,32 @@ fn the_reset_link_is_exactly_strict() {
         named.remove(0);
         assert!(!read(&strict(&named)).is_strict_reset(), "{late}");
     }
+}
+
+/// The platform's acts of the two kinds on a commit: each reads, its id and
+/// challenge are the ones it states, and a link may leave its kind to the owner
+/// and to nobody else.
+#[test]
+fn a_link_names_the_kinds_of_the_shared_commit_acts() {
+    use sha2::{Digest, Sha256};
+    assert_eq!(
+        hex::encode(Sha256::digest(COMMIT_ACTS)),
+        "d36ebb0b0d28e2edcacf1f39434e11505697881c310107fbdd586011c537fd5c"
+    );
+    let mut kinds = Vec::new();
+    for stated in vector(COMMIT_ACTS)["acts"].as_array().unwrap() {
+        let act = Act::parse(&unhex(&stated["act_bytes"])).unwrap();
+        assert_eq!(act.kind, stated["kind"].as_str().unwrap());
+        assert_eq!(act.id.to_hex(), stated["act_id"].as_str().unwrap());
+        let challenge = hex::encode(passkey::challenge(&act.bytes));
+        assert_eq!(challenge, stated["challenge"].as_str().unwrap());
+        assert_eq!(act.subject, Value::from_json(&stated["subject"]).unwrap());
+        read(&tenant(1, None, &[(&act.kind, t("owner"))]));
+        for mode in [delegate(&[]), t("recorded")] {
+            let link = tenant(1, None, &[(&act.kind, mode)]);
+            assert_eq!(refusal(&link), LinkRefusal::FloorNotOwner, "{}", act.kind);
+        }
+        kinds.push(act.kind);
+    }
+    assert_eq!(kinds, ["change.land", "change.hold", "change.hold"]);
 }
