@@ -4,31 +4,28 @@
 
 use std::collections::BTreeMap;
 
-use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use statecraft_envelope::admission::Assurance;
-use statecraft_envelope::attestation::{
-    ARTIFACT, PredicateType, Principal, PrincipalKind, UnsignedAttestation,
-};
+use statecraft_envelope::attestation::ARTIFACT;
 use statecraft_envelope::bundle::{
-    AdmissionCheck, DecisionBundle, HOST_KEY_ENROLLED, HOST_KEY_REVOKED, HUMAN_ACT, HostAnchor,
-    HostKeyFacts, HostReading, HostRecord, Verification, admission_inputs, verify, verify_with,
+    AdmissionCheck, DecisionBundle, HOST_KEY_REVOKED, HostAnchor, HostReading, HostRecord,
+    Verification, admission_inputs, verify, verify_with,
 };
-use statecraft_envelope::cbor::{cid_of, encode};
 use statecraft_envelope::dimensions::{IssuerTrust, Signature};
 use statecraft_envelope::entry::UnsignedEntry;
 use statecraft_envelope::fact::{EraseReason, FactEnvelope, Tombstone, TombstoneScope};
-use statecraft_envelope::hash::{Cid, Codec, Hash};
+use statecraft_envelope::hash::Cid;
 use statecraft_envelope::hlc::Hlc;
 use statecraft_envelope::host::{
     HostAuthorization, HostDomain, HostEnrolment, HostPayload, HostSignatureLine, RootSetV3,
 };
 use statecraft_envelope::issuer::VerifiedRootSet;
-use statecraft_envelope::passkey;
-use statecraft_envelope::value::Value;
 
 use super::delegated_bundle::{PLATFORM, Platform, Repo, at, issuer, owner, root_set, signer};
+use super::delegated_setup::{
+    Enrolling, artifact, enrolled, fact, host_key_revoked, host_keys, raw,
+};
 use super::{merge, policy_v3, vector_roots};
 
 const VECTOR: &str = include_str!("../vectors/host-keys-bundles-v1.json");
@@ -37,21 +34,7 @@ const DIGEST: &str = "8cb604feb24129ba4459c9c3e7688e02aafab3d5bb621af230bddc6c34
 const TENANT: &str = "acme";
 const HOST: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2e";
 const OTHER_HOST: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2f";
-pub(super) const CELL: &str = "https://cell.example.test";
 const HASH: &str = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
-
-pub(super) fn map(members: Vec<(&str, Value)>) -> Value {
-    members
-        .into_iter()
-        .fold(Value::map(), |m, (k, v)| m.with(k, v).unwrap())
-}
-
-pub(super) fn raw(bytes: &[u8]) -> Cid {
-    Cid {
-        codec: Codec::Raw,
-        hash: Hash::of(bytes),
-    }
-}
 
 // ---------------------------------------------------------------- the vector
 
@@ -179,193 +162,42 @@ struct Made {
     enrolled: Cid,
 }
 
-fn time(ms: i64) -> Value {
-    at(ms as u64).to_value()
-}
-
-fn b64url(bytes: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let bits: Vec<u8> = bytes
-        .iter()
-        .flat_map(|b| (0..8).rev().map(move |i| b >> i & 1))
-        .collect();
-    bits.chunks(6)
-        .map(|c| (0..6).fold(0, |n, i| n << 1 | c.get(i).copied().unwrap_or(0)))
-        .map(|n| char::from(A[usize::from(n)]))
-        .collect()
-}
-
-/// A passkey's assertion over `act`, and the credential it verifies under.
-pub(super) fn passkey_members(act: &[u8]) -> Vec<(&'static str, Value)> {
-    let key = Ed25519KeyPair::from_seed_unchecked(&Hash::of(b"TEST-ONLY passkey").0).unwrap();
-    let mut cose = vec![0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x06, 0x21, 0x58, 0x20];
-    cose.extend_from_slice(key.public_key().as_ref());
-    let client = json!({
-        "type": "webauthn.get", "origin": CELL, "challenge": b64url(&passkey::challenge(act)),
-    })
-    .to_string()
-    .into_bytes();
-    let mut data = Sha256::digest(passkey::rp_id(CELL)).to_vec();
-    data.extend_from_slice(&[0x05, 0, 0, 0, 0]);
-    let mut signed = data.clone();
-    signed.extend_from_slice(&Sha256::digest(&client));
-    let id = Value::Bytes(b"credential".to_vec());
-    vec![
-        (
-            "assertion",
-            map(vec![
-                ("credential_id", id.clone()),
-                ("authenticator_data", Value::Bytes(data)),
-                ("client_data_json", Value::Bytes(client)),
-                (
-                    "signature",
-                    Value::Bytes(key.sign(&signed).as_ref().to_vec()),
-                ),
-            ]),
-        ),
-        (
-            "credential",
-            map(vec![("id", id), ("cose_key", Value::Bytes(cose))]),
-        ),
-    ]
-}
-
-/// Append `fact` to the run at `ms`.
-pub(super) fn append(p: &mut Platform, fact: &FactEnvelope, ms: i64) {
-    let entry = UnsignedEntry::new(
-        vec![p.entries.last().unwrap().hash()],
-        p.issuer.public().id(),
-        at(ms as u64),
-        fact.cid(),
-        BTreeMap::new(),
-    )
-    .unwrap()
-    .sign(&p.issuer)
-    .unwrap();
-    p.entries.push(entry);
-}
-
-fn fact(kind: &str, members: Vec<(&str, Value)>) -> FactEnvelope {
-    let body = members.into_iter().map(|(k, v)| (k.into(), v)).collect();
-    FactEnvelope::new(kind, 1, body)
-}
-
 fn revocation(key: &str, tenant: &str, since: i64) -> FactEnvelope {
-    fact(
-        HOST_KEY_REVOKED,
-        vec![
-            ("tenantId", Value::text(tenant)),
-            ("hostId", Value::text(HOST)),
-            ("keyId", Value::text(signer(key).public().id().0.to_hex())),
-            ("since", time(since)),
-            ("act", Value::text(Hash::of(b"revoking act").to_hex())),
-        ],
-    )
-}
-
-/// The claim of an artifact whose kept bytes are `bytes`.
-pub(super) fn artifact(evidence: &str, bytes: &[u8]) -> Value {
-    let reference = map(vec![
-        ("evidence_type", Value::text(evidence)),
-        ("construction", Value::text("file-bytes-sha256")),
-        ("digest", Value::text(hex::encode(Sha256::digest(bytes)))),
-        ("bytes", Value::Int(bytes.len() as i64)),
-        (
-            "native",
-            map(vec![("cid", Value::text(raw(bytes).to_string_key()))]),
-        ),
-    ]);
-    map(vec![
-        ("reference", reference),
-        ("submitted_by", Value::text("sam")),
-        ("producer", Value::text("statecraft-cli")),
-        ("producer_claims", Value::map()),
-    ])
+    host_key_revoked(key, HOST, tenant, since as u64)
 }
 
 fn make(s: &Setup) -> Made {
-    let public = |label: &str| Value::text(hex::encode(signer(label).public().0));
-    let act = encode(&map(vec![
-        ("v", Value::Int(1)),
-        ("kind", Value::text(s.kind)),
-        ("cell", Value::text(CELL)),
-        ("tenant", Value::text(s.act_tenant)),
-        (
-            "actor",
-            map(vec![
-                ("sub", Value::text("s-1")),
-                ("operator", Value::text("rae@example.test")),
-            ]),
-        ),
-        (
-            "subject",
-            map(vec![
-                ("tenant", Value::text(s.act_tenant)),
-                ("host", Value::text(s.act_host)),
-                ("public_key", public(s.act_key)),
-                ("not_before", time(START)),
-                ("not_after", time(s.act_end)),
-            ]),
-        ),
-        ("decision", Value::text("enrol")),
-        ("issued_at", Value::Int(at(0).physical as i64)),
-        ("not_after", Value::Int(at(100).physical as i64)),
-    ]));
-    let mut claim = vec![
-        ("act", Value::Link(raw(&act))),
-        ("assurance", Value::text(s.assurance)),
-        ("verified_at", Value::Int(at(1).physical as i64)),
-    ];
-    if s.assurance == "passkey" {
-        claim.extend(passkey_members(&act));
+    let act = Enrolling {
+        kind: s.kind,
+        tenant: s.act_tenant,
+        host: s.act_host,
+        key: s.act_key,
+        start: START as u64,
+        end: s.act_end as u64,
+        assurance: s.assurance,
     }
-    let claim = map(claim);
+    .record();
     let mut platform = Platform::new(issuer());
-    let a = UnsignedAttestation {
-        subject: raw(&act).hash,
-        predicate: PredicateType::new(HUMAN_ACT).unwrap(),
-        issuer: Principal::new(PrincipalKind::Service, "platform"),
-        claim: cid_of(&claim),
-        at: at(2),
-        extra: BTreeMap::new(),
-    }
-    .issue(&platform.issuer)
-    .unwrap();
-    let issued = fact(
-        "attestation.issued",
-        vec![
-            ("attestation", Value::Link(a.object_cid())),
-            ("subject", Value::Bytes(raw(&act).hash.0.to_vec())),
-            ("predicate", Value::text(HUMAN_ACT)),
-        ],
-    );
-    append(&mut platform, &issued, 3);
-    let enrolled = fact(
-        HOST_KEY_ENROLLED,
-        vec![
-            ("tenantId", Value::text(TENANT)),
-            ("hostId", Value::text(HOST)),
-            ("publicKey", public(KEY)),
-            ("keyId", Value::text(signer(KEY).public().id().0.to_hex())),
-            ("notBefore", time(START)),
-            ("notAfter", time(END)),
-            ("act", Value::text(a.id().0.to_hex())),
-        ],
-    );
-    append(&mut platform, &enrolled, 4);
+    platform.append_at(&act.issued, 3);
+    // The fact states the defaults, whatever the act does.
+    let stated = Enrolling {
+        kind: s.kind,
+        tenant: TENANT,
+        host: HOST,
+        key: KEY,
+        start: START as u64,
+        end: END as u64,
+        assurance: s.assurance,
+    };
+    let enrolled = enrolled(&stated, &act.attestation);
+    platform.append_at(&enrolled, 4);
     let mut facts = vec![enrolled.clone()];
     if let Some((since, entry)) = s.revoked {
         let f = revocation(KEY, TENANT, since);
-        append(&mut platform, &f, entry);
+        platform.append_at(&f, entry as u64);
         facts.push(f);
     }
-    let parts = vec![raw(&act), cid_of(&claim), a.object_cid(), issued.cid()];
-    let bytes = [
-        act,
-        encode(&claim),
-        a.canonical_bytes(),
-        issued.canonical_bytes(),
-    ];
+    let parts = act.parts.iter().map(|(cid, _)| *cid).collect();
 
     // The record and its lines, received from at(11) on.
     let record = json!({"id": "r-1", "timestamp": s.timestamp, "payload": {}})
@@ -390,18 +222,7 @@ fn make(s: &Setup) -> Made {
     }
     let set = root_set(&owner(), &issuer()).verify().unwrap();
     let mut bundle = repo.bundle(set.digest, None, vec![], None);
-    bundle.host_keys = Some(HostKeyFacts {
-        entries: platform
-            .entries
-            .iter()
-            .map(|e| e.canonical_bytes())
-            .collect(),
-        facts: facts
-            .iter()
-            .map(|f| (f.cid().to_string_key(), f.canonical_bytes()))
-            .collect(),
-        acts: parts.iter().map(Cid::to_string_key).zip(bytes).collect(),
-    });
+    bundle.host_keys = Some(host_keys(&platform, &facts, act));
     Made {
         bundle,
         kept,
@@ -430,7 +251,7 @@ impl Made {
             .map(|b| statecraft_envelope::entry::Entry::decode(b).unwrap())
             .collect();
         let ms = 20_000 + p.entries.len() as i64;
-        append(&mut p, fact, ms);
+        p.append_at(fact, ms as u64);
         member.entries = p.entries.iter().map(|e| e.canonical_bytes()).collect();
     }
 

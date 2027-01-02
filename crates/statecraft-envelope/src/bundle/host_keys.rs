@@ -16,8 +16,9 @@ use sha2::{Digest, Sha256};
 
 use super::carriage::{FILE_BYTES, keyed};
 use super::erasure::{KEPT, TYPE, reference};
+use super::evidence::git_object;
 use super::{ARTIFACT, Reader, Resolved, parse_object_key, platform_run, text};
-use crate::admission::{Assurance, RecordSigner};
+use crate::admission::{Assurance, CandidateTree, RecordSigner};
 use crate::attestation::Attestation;
 use crate::dimensions::{IssuerTrust, Signature};
 use crate::entry::Entry;
@@ -525,6 +526,8 @@ struct Artifact {
     kind: String,
     /// Its kept bytes.
     bytes: Bytes,
+    /// The tree of the revision the cell recorded it for.
+    tree: Option<CandidateTree>,
 }
 
 enum Bytes {
@@ -590,6 +593,10 @@ fn artifacts(
             received: a.body.at,
             kind: kind.to_string(),
             bytes,
+            tree: stated
+                .as_ref()
+                .and_then(|m| m.get("subject")?.as_map())
+                .and_then(|m| git_object(m.get("tree"))),
         });
     }
     out.sort_by_key(|a| resolved.issued_at[&a.id]);
@@ -612,6 +619,9 @@ pub(super) struct RunRecord {
     /// The host whose enrolled key signed it (spec 170 section 3.4 rule 4,
     /// spec 204 section 3.5), or why none did.
     pub signer: RecordSigner,
+    /// The tree of the revision it was submitted for, by the cell's word (spec
+    /// 219 section 3.2); `None` when that is not stated.
+    pub submitted: Option<CandidateTree>,
 }
 
 /// The run records of the bundle, each with the judgement `judged` holds, or
@@ -638,6 +648,7 @@ pub(super) fn run_records(
                 .iter()
                 .find(|j| j.attestation == a.id)
                 .map_or_else(|| RecordSigner::Unqualified("not-judged".into()), signer),
+            submitted: a.tree,
         })
         .collect();
     Some(records)

@@ -2,7 +2,7 @@
 id: "219-every-author-and-every-finding"
 title: "A delegated decision's judges are compared with every attempt that wrote the content, and a judge's findings about the content bar it whatever acceptance they name"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-02"
 summary: >
   Amends spec 170 in two places where it reads too little. It compares the judges
@@ -15,6 +15,9 @@ summary: >
   bundle, and the reader says so with each delegated decision it counts.
 amends:
   - "170-admission-policy-v3"
+extends:
+  # Sections 3.1 to 3.3 in the evaluator and in the reader.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
   - "082-judges-and-decision"
   - "123-run-record-submission"
@@ -273,6 +276,14 @@ Without this an honest cell reads as having recorded something wrong as soon as 
 has a record erased. Cost: a cell that recorded a wrong admission can hide the divergence
 behind such an erasure. It gets `not reproduced` with the erased record named, never a
 pass.
+
+**2027-01-02 (implementation): what a record leaves open counts against the decision.**
+An attempt's acceptance is replaced only by a signed one that its time and its number both
+put later; otherwise anybody's unsigned record could take an author away. An acceptance
+that names no tree, or findings whose acceptance cannot be read, are about the candidate
+where the cell states no tree for the revision they were submitted for. An author whose
+session record is unsigned has none that serves: `authoring-record-unsigned`. Cost: an
+unclear record of an unrelated attempt can stop a delegate. A person then decides.
 
 ## 6. Open for the owner
 

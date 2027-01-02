@@ -35,6 +35,8 @@ use statecraft_envelope::via::Submitter;
 mod delegated_bundle;
 #[path = "support/delegated_evidence.rs"]
 mod delegated_evidence;
+#[path = "support/delegated_setup.rs"]
+mod delegated_setup;
 #[path = "support/erased.rs"]
 mod erased;
 #[path = "support/host_keys.rs"]

@@ -398,6 +398,13 @@ impl Platform {
         }
     }
 
+    /// Append `fact` at `ms`, which is after the last entry.
+    pub fn append_at(&mut self, fact: &FactEnvelope, ms: u64) {
+        let parent = self.entries.last().unwrap().hash();
+        let entry = sign_entry(&self.issuer, vec![parent], at(ms), fact.cid());
+        self.entries.push(entry);
+    }
+
     pub fn delegations(&self) -> DelegationFacts {
         DelegationFacts {
             entries: self.entries.iter().map(Entry::canonical_bytes).collect(),

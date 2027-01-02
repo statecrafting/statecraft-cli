@@ -12,8 +12,18 @@
       "190-delegated-bundle-reader",
       "216-acceptance-without-a-session"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "id": "219-every-author-and-every-finding",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-every-author",
@@ -54,7 +64,7 @@
     "sectionDigests": {
       "1-purpose": "b86c9faa3d12728c490b4d9697825973701eefd534e4164fbcdbc12fd62d3caa",
       "2-territory": "6a624c7c27cf357c7d15953bc623954be9a928513bae08b893ed28a141d62139",
-      "219-every-author-of-the-content-and-every-finding-about-it": "24c79ceaac9a57ee932961ac7ed206abaad98bdec87af85bdcef35db1ef211f5",
+      "219-every-author-of-the-content-and-every-finding-about-it": "458f083d0579a5dd59f7ca025a200cee8c8e41de0c77677e4cb1f93e76e3380e",
       "3-1-every-author": "0ec1abe90c288f215dab80557da4d456de2d3d4a368b59a0a6990248eacfd9a6",
       "3-2-every-finding": "64993958f77343903c3f6e4c844044f9fe101df145fc947851284cf4f109d102",
       "3-3-what-the-bundle-shows": "e3687d6a7180cd10bafc2226fc568276a4ef780b48d6ea0de4a5b96a5f9f2db7",
@@ -64,7 +74,7 @@
       "3-7-the-platform": "2e6c7f181049f14f4f58243f5902e31c1a7e5fea7f1516a123b20b2b6d3b5fe1",
       "3-behavior": "4ffec25084e6c6b5a28d68d693ba0cd8ebcee355d9f9869ffb0d87967dc92b93",
       "4-out-of-scope": "633cca93692b2674332d8d4a7df55509f5c7c3dc95f6811db1192474ab7681bf",
-      "5-resolved-decisions": "661175c0839ae6f6f089a16f5377211971531391df88b192cb9689c08ce7bedb",
+      "5-resolved-decisions": "4ca7eec78af737742357cbc981b7d092f066b2fc9acbfc2082c29a5026bce7b6",
       "6-open-for-the-owner": "ddd69524c6b4cdc01cc33cc518c6b40dde4df1b8fc5cab3e9e3dc4d95bba7965",
       "verification": "39843c60560b41625f2d3612ae29aadd5f4a118ea271a21dccc39919681f49ad"
     },
@@ -90,6 +100,6 @@
     "summary": "Amends spec 170 in two places where it reads too little. It compares the judges with the one attempt the registration names, although two attempts can have written the same content, so the first one's session could judge its own work. And it reads only findings that name the acceptance in force, so accepting the same content again sets an earlier judge's findings aside. Every attempt with an acceptance of the tree is now an author, and every finding about the tree bars. What the cell recorded before it registered the decided revision is not in the bundle, and the reader says so with each delegated decision it counts.\n",
     "title": "A delegated decision's judges are compared with every attempt that wrote the content, and a judge's findings about the content bar it whatever acceptance they name"
   },
-  "shardHash": "2edb0f4372b3cd16022c788c506fcc03e2085701218e01f59db5434e09a56549",
+  "shardHash": "38324df154fd0ae3c5f0cc5c3af40101f02ec8fcd843ce5e7f6dd0a5eeaf6208",
   "specVersion": "1.11.0"
 }

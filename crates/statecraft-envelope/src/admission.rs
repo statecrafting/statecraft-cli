@@ -261,13 +261,14 @@ pub struct AcceptanceRecord {
 /// A judge record (spec 082).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JudgeRecord {
-    /// The acceptance digest it names.
-    pub acceptance: Hash,
+    /// The acceptance digest it names; `None` when it names none.
+    pub acceptance: Option<Hash>,
     /// Its verdict.
     pub verdict: JudgeVerdict,
     /// Whether its verdict is in force under spec 082, as the reader read it.
+    /// Findings are not asked for it (spec 219 section 3.2).
     pub in_force: bool,
-    /// The candidate tree it names.
+    /// The candidate tree it is about.
     pub tree: Option<CandidateTree>,
     /// Who produced and signed it.
     pub origin: RecordOrigin,
@@ -379,6 +380,18 @@ pub struct DelegatedDecision {
     pub revoked: bool,
 }
 
+/// An attempt that wrote the candidate's content (spec 219 section 3.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Author {
+    /// The run.
+    pub run: String,
+    /// The attempt within it.
+    pub attempt: String,
+    /// Its own records of its session (spec 216 section 3.3): each session in
+    /// them is the author's.
+    pub sessions: Vec<RecordOrigin>,
+}
+
 /// The evidence a version 3 policy with `count_delegated_decisions` reads
 /// (spec 170 sections 3.3 and 3.4), as the reader supplies it: per revision,
 /// the candidate and its records; per delegated decision, its own. Absent
@@ -390,9 +403,9 @@ pub struct DelegatedEvidence {
     /// Whether the registration names a `base`; `false` for `base: null`, one
     /// absent and one unread (spec 184 section 3.5).
     pub names_base: bool,
-    /// The authoring attempt's own record, named by the registration's
-    /// `via.execution`.
-    pub authoring: Option<RecordOrigin>,
+    /// Every attempt that wrote the candidate's content, the one that the
+    /// registration's `via.execution` names among them.
+    pub authors: Vec<Author>,
     /// The acceptance in force for the candidate tree.
     pub acceptance: Option<AcceptanceRecord>,
     /// The judge records naming the candidate.
@@ -425,16 +438,26 @@ pub struct DelegatedCount {
     /// The first condition that failed, when it does not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failed: Option<Uncounted>,
-    /// Whether any record of its evidence came from the authoring host
-    /// (section 3.4 rule 3, the residual), when it counts.
+    /// Whether any record of its evidence came from an author's host (section
+    /// 3.4 rule 3, the residual), when it counts.
     pub shared_host: bool,
+    /// What the bundle does not show of it, [`EARLIER_RECORDS`], when it
+    /// counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unseen: Option<&'static str>,
 }
+
+/// What is said of each delegated decision that counts (spec 219 section 3.3):
+/// the records from before the decided revision are not in its bundle.
+pub const EARLIER_RECORDS: &str = "That no earlier attempt wrote this content and no earlier \
+    finding speaks against it, or that the cell compared them, is the cell's word.";
 
 fn uncounted(condition: &'static str, reason: &'static str) -> DelegatedCount {
     DelegatedCount {
         counted: false,
         failed: Some(Uncounted { condition, reason }),
         shared_host: false,
+        unseen: None,
     }
 }
 
@@ -498,6 +521,15 @@ fn conditions(
     // 3. Not self-made.
     if (via.execution.run.as_str(), via.execution.attempt.as_str())
         == (authoring_exec.run.as_str(), authoring_exec.attempt.as_str())
+    {
+        return uncounted("not-self-made", "authoring-attempt");
+    }
+    // Spec 219 section 3.1: asked for every author.
+    let deciding = (&via.execution.run, &via.execution.attempt);
+    if evidence
+        .authors
+        .iter()
+        .any(|a| (&a.run, &a.attempt) == deciding)
     {
         return uncounted("not-self-made", "authoring-attempt");
     }
@@ -600,6 +632,7 @@ fn conditions(
         counted: true,
         failed: None,
         shared_host,
+        unseen: Some(EARLIER_RECORDS),
     }
 }
 
@@ -650,39 +683,52 @@ fn stands(input: &AdmissionInput<'_>, evidence: &DelegatedEvidence, decision: &D
     !stood && !after.iter().any(|d| d.asks_changes_of(person))
 }
 
-/// Spec 170 section 3.4: whether the evidence for the candidate is
-/// independent of the authoring attempt, and if so whether any of it came
-/// from the authoring host.
+/// Each record of an author's session, with the session it names.
+fn written<'a>(
+    evidence: &'a DelegatedEvidence,
+    authoring_exec: &crate::via::Execution,
+) -> Result<Vec<(&'a RecordOrigin, &'a str)>, &'static str> {
+    const UNRECORDED: &str = "authoring-session-unrecorded";
+    let registered =
+        |a: &Author| (&a.run, &a.attempt) == (&authoring_exec.run, &authoring_exec.attempt);
+    if !evidence.authors.iter().any(registered) {
+        return Err(UNRECORDED);
+    }
+    let mut out = Vec::new();
+    for author in &evidence.authors {
+        if author.sessions.is_empty() {
+            return Err(UNRECORDED);
+        }
+        for origin in &author.sessions {
+            if (&origin.session.run, &origin.session.attempt) != (&author.run, &author.attempt) {
+                return Err("authoring-record-mismatch");
+            }
+            if !origin.signed() {
+                return Err("authoring-record-unsigned");
+            }
+            out.push((origin, origin.session.session.as_deref().ok_or(UNRECORDED)?));
+        }
+    }
+    Ok(out)
+}
+
+/// Spec 170 section 3.4 as spec 219 amends it: whether the evidence for the
+/// candidate is independent of every author, and if so whether any of it came
+/// from an author's host.
 fn independence(
     evidence: &DelegatedEvidence,
     authoring_exec: &crate::via::Execution,
     critical: bool,
 ) -> Result<bool, &'static str> {
     let tree = evidence.tree.as_ref().ok_or("no-candidate")?;
-    let authoring = evidence
-        .authoring
-        .as_ref()
-        .ok_or("authoring-session-unrecorded")?;
-    if authoring.session.run != authoring_exec.run
-        || authoring.session.attempt != authoring_exec.attempt
-    {
-        return Err("authoring-record-mismatch");
-    }
-    if !authoring.signed() {
-        return Err("authoring-record-unsigned");
-    }
-    let authoring_session = authoring
-        .session
-        .session
-        .as_deref()
-        .ok_or("authoring-session-unrecorded")?;
+    let authors = written(evidence, authoring_exec)?;
     let independent = |origin: &RecordOrigin| -> Result<(), &'static str> {
         let session = origin
             .session
             .session
             .as_deref()
             .ok_or("evidence-session-unrecorded")?;
-        if session == authoring_session {
+        if authors.iter().any(|(_, own)| session == *own) {
             return Err("same-session");
         }
         if !origin.signed() {
@@ -693,8 +739,9 @@ fn independence(
     let same_host = |origin: &RecordOrigin| -> bool {
         !origin.cell
             && (origin.session.host.is_none()
-                || authoring.session.host.is_none()
-                || origin.session.host == authoring.session.host)
+                || authors.iter().any(|(own, _)| {
+                    own.session.host.is_none() || own.session.host == origin.session.host
+                }))
     };
 
     let acceptance = evidence.acceptance.as_ref().ok_or("no-acceptance")?;
@@ -711,16 +758,19 @@ fn independence(
     }
     let mut shared = same_host(&acceptance.origin);
 
-    let bound: Vec<&JudgeRecord> = evidence
+    // Spec 219 section 3.2: findings about the tree bar whatever acceptance
+    // they name and whoever signed them.
+    if evidence
         .judges
         .iter()
-        .filter(|j| j.in_force && j.acceptance == acceptance.digest)
-        .collect();
-    if bound.iter().any(|j| j.verdict == JudgeVerdict::Findings) {
+        .any(|j| j.verdict == JudgeVerdict::Findings && j.tree.as_ref() == Some(tree))
+    {
         return Err("judge-findings");
     }
-    let counting: Vec<&&JudgeRecord> = bound
+    let counting: Vec<&JudgeRecord> = evidence
+        .judges
         .iter()
+        .filter(|j| j.in_force && j.acceptance == Some(acceptance.digest))
         .filter(|j| j.verdict == JudgeVerdict::NoFindings)
         .collect();
     if counting.is_empty() {
@@ -1561,7 +1611,11 @@ mod tests {
                 evidence: DelegatedEvidence {
                     tree: tree.clone(),
                     names_base: true,
-                    authoring: Some(origin("authoring")),
+                    authors: vec![Author {
+                        run: origin("authoring").session.run,
+                        attempt: origin("authoring").session.attempt,
+                        sessions: vec![origin("authoring")],
+                    }],
                     acceptance: Some(AcceptanceRecord {
                         digest: Hash::of(b"acceptance"),
                         word: "accepted".into(),
@@ -1569,7 +1623,7 @@ mod tests {
                         origin: origin("acceptance"),
                     }),
                     judges: vec![JudgeRecord {
-                        acceptance: Hash::of(b"acceptance"),
+                        acceptance: Some(Hash::of(b"acceptance")),
                         verdict: JudgeVerdict::NoFindings,
                         in_force: true,
                         tree,
