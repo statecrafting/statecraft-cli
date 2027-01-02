@@ -237,7 +237,7 @@ fn grant_acts(
         if let Ok(fact) = FactEnvelope::decode(bytes)
             && fact.kind == "attestation.issued"
             && let Some(Value::Link(attestation)) = fact.body.get("attestation")
-            && run.payloads.contains(cid)
+            && run.payloads.contains_key(cid)
         {
             issued.insert(*attestation, *cid);
         }

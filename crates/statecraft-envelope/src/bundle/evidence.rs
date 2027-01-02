@@ -14,11 +14,12 @@ use std::collections::BTreeMap;
 
 use super::carriage::{ChainClaim, chain_records};
 use super::host_keys::RunRecord;
+use super::late::Until;
 use super::{PlatformRun, Reader, Resolved};
 use crate::admission::{
-    AcceptanceRecord, AdmissionInput, Author, CandidateTree, ChainRecord, ChainRoot,
+    AcceptanceRecord, AdmissionInput, Author, CandidateTree, ChainRecord, ChainRoot, Count,
     DelegatedCount, DelegatedDecision, DelegatedEvidence, GrantAct, GrantRecord, JudgeRecord,
-    JudgeVerdict, Prescreen, RecordOrigin, RecordSession, RecordSigner, assess,
+    JudgeVerdict, Prescreen, RecordOrigin, RecordSession, RecordSigner,
 };
 use crate::attestation::{AttestationId, Principal, PrincipalKind};
 use crate::delegation::DelegationGranted;
@@ -55,12 +56,13 @@ pub(super) fn git_object(v: Option<&Value>) -> Option<CandidateTree> {
 }
 
 /// The evidence of a bundle that [`super::carriage::check`] found whole. `run`
-/// is its verified `platform` run.
+/// is its verified `platform` run, of which only what `until` holds is read.
 pub(super) fn read(
     r: &mut Reader<'_>,
     pinned: &VerifiedRootSet,
     resolved: &Resolved,
     run: Option<&PlatformRun>,
+    until: Option<Until>,
 ) -> Result<DelegatedEvidence, String> {
     let mut out = DelegatedEvidence {
         tree: resolved.tree.clone(),
@@ -102,20 +104,24 @@ pub(super) fn read(
                     not_after: g.not_after,
                     act: act.map(|(act, _)| act),
                 }),
-                revoked: run.revoked.contains(&via.delegation),
+                revoked: run
+                    .revoked
+                    .get(&via.delegation)
+                    .is_some_and(|d| until.is_none_or(|u| u.holds(d.at))),
             },
         );
     }
     Ok(out)
 }
 
-/// How each delegated approval counts on `evidence`, asked as the admission
-/// asks it. Without a readable submitter nothing is evaluated.
+/// How each delegated approval counts on `evidence` by `count`, asked as the
+/// admission asks it. Without a readable submitter nothing is evaluated.
 pub(super) fn counts(
     policy: &AdmissionPolicy,
     resolved: &Resolved,
     registration: Hash,
     evidence: &DelegatedEvidence,
+    count: Count<'_>,
 ) -> BTreeMap<Hash, DelegatedCount> {
     let Some(Ok(submitter)) = resolved.submitter.as_deref().map(|sub| {
         Submitter::new(
@@ -137,7 +143,7 @@ pub(super) fn counts(
         .evaluated
         .iter()
         .filter(|d| d.approves && d.delegation.is_some())
-        .map(|d| (d.id.0, assess(policy, &input, evidence, d)))
+        .map(|d| (d.id.0, count(policy, &input, evidence, d)))
         .collect()
 }
 
@@ -444,6 +450,76 @@ pub(super) fn independence(
     });
 }
 
+/// `evidence`, read past `erased` records of a run, completed by what those
+/// records could have said (spec 219 section 3.4): an author's session, the
+/// acceptance in force or a judge's `no-findings`, each one record. `None` where
+/// that takes more records than were erased, since then no content of theirs
+/// makes a delegated decision count.
+pub(super) fn completed(
+    mut evidence: DelegatedEvidence,
+    registered: Option<&Via>,
+    erased: usize,
+) -> Option<DelegatedEvidence> {
+    let tree = evidence.tree.clone()?;
+    let mut taken = 0;
+    let mut said = |run: &str, attempt: &str| {
+        taken += 1;
+        let host = format!("erased record {taken}");
+        RecordOrigin {
+            session: RecordSession {
+                host: Some(host.clone()),
+                run: run.into(),
+                attempt: attempt.into(),
+                session: Some(host.clone()),
+            },
+            cell: false,
+            signer: RecordSigner::Host(host),
+        }
+    };
+    for a in &mut evidence.authors {
+        if a.sessions.is_empty() {
+            a.sessions.push(said(&a.run, &a.attempt));
+        }
+    }
+    let named = &registered?.execution;
+    let accepted = evidence.acceptance.as_ref().is_some_and(|a| {
+        a.word == "accepted" && a.tree.as_ref() == Some(&tree) && a.origin.signed()
+    });
+    if !accepted {
+        // The one a judge's record names that is not in the bundle.
+        let on = evidence
+            .judges
+            .iter_mut()
+            .rev()
+            .filter(|j| j.verdict == JudgeVerdict::NoFindings && j.tree.is_none())
+            .find(|j| j.acceptance.is_some());
+        let digest = on.map_or(Hash::of(b"an erased acceptance"), |j| {
+            j.in_force = true;
+            j.tree = Some(tree.clone());
+            j.acceptance.expect("found by it")
+        });
+        evidence.acceptance = Some(AcceptanceRecord {
+            digest,
+            word: "accepted".into(),
+            tree: Some(tree.clone()),
+            origin: said(&named.run, &named.attempt),
+        });
+    }
+    let on = evidence.acceptance.as_ref().map(|a| a.digest);
+    let judged =
+        |j: &JudgeRecord| j.in_force && j.verdict == JudgeVerdict::NoFindings && j.acceptance == on;
+    if !evidence.judges.iter().any(judged) {
+        evidence.judges.push(JudgeRecord {
+            acceptance: on,
+            verdict: JudgeVerdict::NoFindings,
+            in_force: true,
+            tree: Some(tree),
+            origin: said(&named.run, &named.attempt),
+        });
+    }
+    (taken <= erased).then_some(evidence)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value as Json, json};
@@ -489,6 +565,7 @@ mod tests {
             },
         });
         RunRecord {
+            erased_since: None,
             bytes: Some(line.to_string().into_bytes()),
             signer: RecordSigner::Host(host.into()),
             submitted: None,
@@ -563,6 +640,7 @@ mod tests {
         let records: Vec<_> = include_str!("../../tests/vectors/judged-run-record-v1.jsonl")
             .lines()
             .map(|line| RunRecord {
+                erased_since: None,
                 bytes: Some(line.as_bytes().to_vec()),
                 signer: RecordSigner::Host("author".into()),
                 submitted: None,
@@ -779,6 +857,7 @@ mod tests {
     fn what_cannot_be_read_leaves_nothing_supplied() {
         let digest = named(&accepted(10, "c1"));
         let unread = |bytes: Option<&[u8]>| RunRecord {
+            erased_since: None,
             bytes: bytes.map(<[u8]>::to_vec),
             signer: RecordSigner::Unqualified("unsigned".into()),
             submitted: None,
