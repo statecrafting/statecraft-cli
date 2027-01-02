@@ -454,6 +454,80 @@ fn author_or_not_findings_about_another_tree_are_not_read() {
     }
 }
 
+/// Spec 222: the gate reads the same authors as the evaluator. An attempt is one
+/// host's, and a replaced acceptance of the content still makes an author.
+#[test]
+fn author_is_one_hosts_attempt_and_stays_one_when_replaced() {
+    let other = "ab".repeat(20);
+    let word = |judge: &str, more: Vec<Line>| {
+        let c = with(|c| {
+            let named = c.records[ACCEPTANCE].line.digest();
+            c.records[JUDGE].line = verdict(22, "no-findings", judge, &named);
+            c.records.extend(more.into_iter().map(uncited));
+        });
+        answer(&c).refusal()
+    };
+    let second = |later: Line| {
+        vec![
+            session(23, "second").second(),
+            accepted(2, 24, TREE).second(),
+            later.second(),
+        ]
+    };
+    let mut none = accepted(3, 25, TREE);
+    none.detail["tree"] = Json::Null;
+    for later in [accepted(3, 25, &other), none.clone()] {
+        assert_eq!(word("second", second(later.clone())), AUTHOR_IS_JUDGE);
+        assert_eq!(word("third", second(later)), None);
+    }
+    // One without a tree counts while it is in force, and not once replaced.
+    let of_none = |last: u32| {
+        vec![
+            session(23, "second").second(),
+            none.clone().second(),
+            accepted(last, 26, &other).second(),
+        ]
+    };
+    assert_eq!(word("second", of_none(2)), AUTHOR_IS_JUDGE);
+    assert_eq!(word("second", of_none(4)), None);
+
+    let twin = |tree: &str| {
+        vec![
+            session(23, "twin").by(Some(OTHER)),
+            accepted(2, 24, tree).by(Some(OTHER)),
+        ]
+    };
+    assert_eq!(word("twin", twin(TREE)), AUTHOR_IS_JUDGE);
+    assert_eq!(word("third", twin(TREE)), None);
+    assert_eq!(word("twin", twin(&other)), None);
+
+    // One record in two items, each with another host's line, is both hosts' own:
+    // each needs its session record.
+    let named = || second(accepted(3, 25, &other));
+    let mut both = named();
+    both.push(both[1].clone().by(Some(OTHER)));
+    assert_eq!(word("third", both.clone()), AUTHOR_IS_JUDGE);
+    both.push(session(24, "twin").second().by(Some(OTHER)));
+    assert_eq!(word("third", both.clone()), None);
+    for judge in ["second", "twin"] {
+        assert_eq!(word(judge, both.clone()), AUTHOR_IS_JUDGE, "{judge}");
+    }
+
+    // An unsigned one of the content shows no host; beside a signed one of the
+    // same attempt it adds nothing.
+    let mut unsigned = second(accepted(3, 25, TREE).by(None));
+    assert_eq!(word("third", unsigned.clone()), None);
+    unsigned.remove(1);
+    assert_eq!(word("third", unsigned), AUTHOR_IS_JUDGE);
+
+    // The cited one is the last by its number, whatever the times say.
+    assert_eq!(word("third", vec![accepted(0, 29, &other)]), None);
+    for id in [1, 2] {
+        let replaced = vec![accepted(id, 20, &other)];
+        assert_eq!(word("third", replaced), AUTHOR_IS_JUDGE, "{id}");
+    }
+}
+
 /// How an act names the records it cites.
 #[test]
 fn author_evidence_is_held_to_its_form() {

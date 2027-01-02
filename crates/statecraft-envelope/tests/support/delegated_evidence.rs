@@ -8,7 +8,7 @@ use statecraft_envelope::bundle::{AdmissionCheck, verify};
 
 use super::delegated_bundle::PLATFORM;
 use super::delegated_setup::{
-    Erased, Line, OTHER, Setup, TREE, accepted, built, judged_run, session, verdict,
+    AUTHOR, Erased, Line, OTHER, Setup, TREE, accepted, built, judged_run, session, verdict,
 };
 
 /// The condition the one decision fails, and the reason within it.
@@ -110,7 +110,7 @@ fn the_runs_records_are_read_from_a_whole_bundle() {
         (
             "an unsigned acceptance",
             |s| s.records[1].signed = None,
-            ("evidence", "evidence-unsigned"),
+            ("evidence", "authoring-record-unsigned"),
         ),
         (
             "an acceptance of another tree",
@@ -341,10 +341,8 @@ fn same_tree_authors_and_findings_are_read_from_a_whole_bundle() {
 fn same_tree_author_binds_the_host_and_the_deciding_attempt() {
     let mut records = judged_run();
     records[2].signed = Some(OTHER);
-    let mut own = session(23, "second").second();
-    own.signed = Some(OTHER);
-    records.push(own);
-    records.push(accepted(2, 24, TREE).second());
+    records.push(session(23, "second").second().by(Some(OTHER)));
+    records.push(accepted(2, 24, TREE).second().by(Some(OTHER)));
     let mut s = Setup {
         records,
         critical: true,
@@ -353,6 +351,229 @@ fn same_tree_author_binds_the_host_and_the_deciding_attempt() {
     assert_eq!(failed(&s), ("evidence", "judge-from-authoring-host"));
     s.critical = false;
     assert_eq!(failed(&s), ("chain", "no-owner-key-set"));
+    // The decision's own block names the first host (spec 222 section 3.2).
     s.decides = Some(("run-7", "2"));
     assert_eq!(failed(&s), ("not-self-made", "authoring-attempt"));
+}
+
+const HOLDS: (&str, &str) = ("chain", "no-owner-key-set");
+const SAME: (&str, &str) = ("evidence", "same-session");
+
+/// The run judged in `judge`'s session, with `more` beside it.
+fn judged_by(judge: &str, more: Vec<Line>) -> Setup {
+    let mut records = judged_run();
+    records[2].detail["reviewJudge"]["session"] = json!(judge);
+    records.extend(more);
+    Setup {
+        records,
+        ..Setup::default()
+    }
+}
+
+fn other_tree() -> String {
+    "ab".repeat(20)
+}
+
+/// An acceptance without a candidate, submitted for the commit its attempt
+/// started from.
+fn without(id: u32, second: u32) -> Line {
+    let mut line = accepted(id, second, TREE);
+    line.detail["word"] = json!("no-acceptance");
+    line.detail["candidate"] = Json::Null;
+    line.detail["tree"] = Json::Null;
+    line.submitted = other_tree();
+    line
+}
+
+/// Spec 222 section 3.7: an attempt whose acceptance of this tree a later one
+/// replaced is still an author of it.
+#[test]
+fn replaced_author_is_still_compared_with_the_judge() {
+    let second = || {
+        vec![
+            session(23, "second").second(),
+            accepted(2, 24, TREE).second(),
+        ]
+    };
+    for (name, later) in [
+        ("other content", accepted(3, 28, &other_tree())),
+        ("no tree", without(3, 28)),
+    ] {
+        let mut more = second();
+        more.push(later.second());
+        assert_eq!(failed(&judged_by("second", more.clone())), SAME, "{name}");
+        assert_eq!(failed(&judged_by("third", more.clone())), HOLDS, "{name}");
+        let mut s = judged_by("third", more.clone());
+        s.decides = Some(("run-7", "2"));
+        assert_eq!(failed(&s), ("not-self-made", "authoring-attempt"), "{name}");
+        // Without its session record, and with its replaced acceptance lost.
+        let s = judged_by("third", more[1..].to_vec());
+        let none = ("evidence", "authoring-session-unrecorded");
+        assert_eq!(failed(&s), none, "{name}");
+        let mut s = judged_by("third", more.clone());
+        s.gone = vec![4];
+        assert_eq!(failed(&s), none, "{name}");
+        // A critical kind: the other attempt is another host's, as is the judge.
+        let more = more.into_iter().map(|l| l.by(Some(OTHER))).collect();
+        let mut s = judged_by("third", more);
+        s.critical = true;
+        s.records[2].signed = Some(OTHER);
+        let host = ("evidence", "judge-from-authoring-host");
+        assert_eq!(failed(&s), host, "{name}");
+    }
+    // It never had one of this tree.
+    let mut more = second();
+    more[1] = accepted(2, 24, &other_tree()).second();
+    assert_eq!(failed(&judged_by("second", more)), HOLDS);
+}
+
+/// Spec 222 section 3.3: a replaced acceptance carries no decision.
+#[test]
+fn replaced_author_rests_no_decision_on_its_acceptance() {
+    // The registered attempt was accepted again without a candidate.
+    let s = judged_by("judge", vec![without(2, 28)]);
+    assert_eq!(failed(&s).0, "evidence");
+    assert_ne!(failed(&s), HOLDS);
+    // Accepted again, and judged only before.
+    let s = judged_by("judge", vec![accepted(2, 28, TREE)]);
+    assert_eq!(failed(&s), ("evidence", "no-judge"));
+}
+
+/// Spec 222 section 3.2: an attempt is one host's.
+#[test]
+fn replaced_author_is_one_hosts_attempt() {
+    // Another host's run with the same name and number.
+    let twin = |tree: &str| {
+        vec![
+            session(23, "twin").by(Some(OTHER)),
+            accepted(2, 24, tree).by(Some(OTHER)),
+        ]
+    };
+    for judge in ["writer", "twin"] {
+        assert_eq!(failed(&judged_by(judge, twin(TREE))), SAME, "{judge}");
+    }
+    assert_eq!(failed(&judged_by("third", twin(TREE))), HOLDS);
+    // It wrote other content: it replaces nothing and is no author.
+    assert_eq!(failed(&judged_by("writer", twin(&other_tree()))), SAME);
+    assert_eq!(failed(&judged_by("twin", twin(&other_tree()))), HOLDS);
+    // An unsigned later one replaces nothing either.
+    let later = vec![accepted(2, 24, &other_tree()).by(None)];
+    assert_eq!(failed(&judged_by("judge", later)), HOLDS);
+
+    // An unsigned one of this content shows no host, so nobody's session.
+    let unsigned = ("evidence", "authoring-record-unsigned");
+    let mut more = vec![
+        session(23, "second").second(),
+        accepted(2, 24, TREE).second().by(None),
+    ];
+    assert_eq!(failed(&judged_by("third", more.clone())), unsigned);
+    // Beside a signed one of the same attempt it adds nothing.
+    more.push(accepted(3, 25, TREE).second());
+    assert_eq!(failed(&judged_by("third", more.clone())), HOLDS);
+    assert_eq!(failed(&judged_by("second", more)), SAME);
+}
+
+/// Spec 222 section 3.2: a record that two hosts' keys signed is nobody's,
+/// whichever line stands first.
+#[test]
+fn replaced_author_is_not_taken_by_a_second_signature() {
+    let unsigned = ("evidence", "authoring-record-unsigned");
+    for (first, then) in [(AUTHOR, OTHER), (OTHER, AUTHOR)] {
+        let both = |line: Line| line.by_both(first, then);
+        let second = |acceptance: Line| {
+            vec![
+                session(23, "second").second(),
+                acceptance.second(),
+                // The second host's own records of an attempt of that name.
+                session(24, "twin").second().by(Some(OTHER)),
+                accepted(3, 25, TREE).second().by(Some(OTHER)),
+            ]
+        };
+        let named = second(both(accepted(2, 24, TREE)));
+        assert_eq!(failed(&judged_by("second", named)), unsigned, "{first}");
+        let mut none = without(2, 24);
+        none.submitted = TREE.into();
+        let s = judged_by("second", second(both(none)));
+        assert_eq!(failed(&s), unsigned, "{first}");
+        // Of other content, it says nothing of this one and replaces nothing.
+        let elsewhere = second(both(accepted(2, 24, &other_tree())));
+        assert_eq!(failed(&judged_by("third", elsewhere)), HOLDS, "{first}");
+        let later = vec![both(accepted(2, 24, &other_tree()))];
+        assert_eq!(failed(&judged_by("judge", later)), HOLDS, "{first}");
+        // The registered attempt's own acceptance, session and judge.
+        for (i, expected) in [
+            (0, unsigned),
+            (1, unsigned),
+            (2, ("evidence", "evidence-unsigned")),
+        ] {
+            let mut s = judged_by("judge", vec![]);
+            s.records[i] = both(s.records[i].clone());
+            assert_eq!(failed(&s), expected, "{first} {i}");
+        }
+        let findings = verdict(26, "findings", "strict", &judged_run()[1].digest());
+        let s = judged_by("judge", vec![both(findings)]);
+        assert_eq!(failed(&s), ("evidence", "judge-findings"), "{first}");
+    }
+    // Two lines of one host are that host's.
+    let mut s = judged_by("judge", vec![]);
+    for line in &mut s.records {
+        *line = line.clone().by_both(AUTHOR, AUTHOR);
+    }
+    assert_eq!(failed(&s), HOLDS);
+}
+
+/// Spec 222 section 3.2: the number alone says which acceptance is last.
+#[test]
+fn replaced_author_is_read_by_the_number_of_its_acceptance() {
+    // The later number, and an earlier time.
+    let mut s = judged_by("judge", vec![]);
+    s.records.insert(0, accepted(0, 29, &other_tree()));
+    assert_eq!(failed(&s), HOLDS);
+    // Two with one number that differ.
+    let s = judged_by("judge", vec![accepted(1, 29, &other_tree())]);
+    assert_ne!(failed(&s), HOLDS);
+    assert_eq!(failed(&s).0, "evidence");
+    // One of them without a tree, for a revision of this one.
+    let second = |id| {
+        let mut none = without(id, 25).second();
+        none.submitted = TREE.into();
+        vec![
+            session(23, "second").second(),
+            accepted(2, 24, &other_tree()).second(),
+            none,
+        ]
+    };
+    assert_eq!(failed(&judged_by("second", second(2))), SAME);
+    // Replaced by the one of other content, it makes no author.
+    assert_eq!(failed(&judged_by("second", second(1))), HOLDS);
+}
+
+/// Spec 222 section 3.4: a lost record that is shown to be a session record.
+#[test]
+fn replaced_author_lost_session_records() {
+    let none = ("evidence", "authoring-session-unrecorded");
+    let lost = |line: Line| {
+        let mut s = judged_by("judge", vec![line]);
+        s.gone = vec![3];
+        failed(&s)
+    };
+    let kind = ["kind", "subject"];
+    let whose = ["kind", "subject", "run_id", "attempt"];
+    let own = session(24, "again");
+    assert_eq!(lost(own.clone().claiming(&kind)), HOLDS);
+    assert_eq!(lost(own.clone().second().claiming(&whose)), HOLDS);
+    assert_eq!(lost(own.clone().claiming(&whose)), none);
+    assert_eq!(lost(own.clone()), none);
+    assert_eq!(lost(own.claiming(&["kind"])), none);
+    assert_eq!(lost(accepted(2, 24, TREE).claiming(&whose)), none);
+    let unkinded = session(24, "again").claiming(&["subject", "run_id"]);
+    assert_eq!(lost(unkinded), none);
+    // One that is there is read, whatever its claim says.
+    let there = session(24, "judge").claiming(&kind);
+    assert_eq!(failed(&judged_by("judge", vec![there])), SAME);
+    // The author's only one.
+    let mut s = judged_by("judge", vec![]);
+    s.records[0].claimed = s.records[0].clone().claiming(&kind).claimed;
+    s.gone = vec![0];
+    assert_eq!(failed(&s), none);
 }

@@ -32,7 +32,7 @@ use statecraft_envelope::value::Value;
 use statecraft_envelope::via::{Submitter, Via, with_registration_via};
 
 use super::delegated_bundle::{
-    Platform, Repo, at, granted_by, issuer, owner, revoked, root_set, signer, via,
+    HOST, Platform, Repo, at, granted_by, issuer, owner, revoked, root_set, signer, via,
 };
 
 pub const CELL: &str = "https://cell.example.test";
@@ -308,7 +308,7 @@ const DELEGATE: &str = "bot-1";
 pub const TENANT: &str = "tenant-1";
 pub const TREE: &str = "7ee07ee07ee07ee07ee07ee07ee07ee07ee07ee0";
 /// The host that ran the authoring attempt, and another that is enrolled too.
-const AUTHOR: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2e";
+pub const AUTHOR: &str = HOST;
 pub const OTHER: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2f";
 
 /// One line of a run's record, and the host whose key signs it.
@@ -319,8 +319,12 @@ pub struct Line {
     pub second: u32,
     pub detail: Json,
     pub signed: Option<&'static str>,
+    /// Another host that signed it, by a line after the first.
+    pub also: Option<&'static str>,
     /// The tree of the revision it was submitted for.
     pub submitted: String,
+    /// What the cell's claim of it holds of its payload.
+    pub claimed: Option<Json>,
 }
 
 impl Line {
@@ -331,13 +335,35 @@ impl Line {
             second,
             detail,
             signed: Some(AUTHOR),
+            also: None,
             submitted: TREE.into(),
+            claimed: None,
         }
     }
 
     /// The same record, of the run's second attempt.
     pub fn second(mut self) -> Line {
         self.attempt = 2;
+        self
+    }
+
+    /// The same record by another host.
+    pub fn by(mut self, host: Option<&'static str>) -> Line {
+        self.signed = host;
+        self
+    }
+
+    /// The same record, signed by two hosts, in this order.
+    pub fn by_both(mut self, first: &'static str, then: &'static str) -> Line {
+        (self.signed, self.also) = (Some(first), Some(then));
+        self
+    }
+
+    /// The same record, whose claim holds these members of its payload.
+    pub fn claiming(mut self, members: &[&str]) -> Line {
+        let all = self.payload();
+        let held = members.iter().map(|m| (m.to_string(), all[*m].clone()));
+        self.claimed = Some(Json::Object(held.collect()));
         self
     }
 
@@ -359,6 +385,14 @@ impl Line {
             ("oid", Value::text(&self.submitted)),
         ]);
         reference.insert("subject".into(), map(vec![("tree", tree)]));
+        if let Some(payload) = &self.claimed {
+            let document = json!({"payload": payload});
+            let claims = map(vec![
+                ("format", Value::text("json")),
+                ("document", Value::from_json(&document).unwrap()),
+            ]);
+            m.insert("producer_claims".into(), claims);
+        }
         claim
     }
 
@@ -673,7 +707,12 @@ pub struct Built {
 /// The cell takes a record, its signature line first.
 /// The line by which `host` signs a record's `bytes`.
 pub fn host_line(host: &str, bytes: &[u8]) -> Vec<u8> {
-    let hash = format!("sha256:{}", "0".repeat(64));
+    numbered_line(host, bytes, "0")
+}
+
+/// The same, with another hash of the record: another line of one host.
+fn numbered_line(host: &str, bytes: &[u8], digit: &str) -> Vec<u8> {
+    let hash = format!("sha256:{}", digit.repeat(64));
     HostSignatureLine::sign(
         &signer(host),
         HostDomain::RunRecord,
@@ -687,8 +726,9 @@ pub fn host_line(host: &str, bytes: &[u8]) -> Vec<u8> {
 
 fn put(r: &mut Repo, kept: &mut BTreeMap<String, Vec<u8>>, line: &Line) {
     let bytes = line.bytes();
-    if let Some(host) = line.signed {
-        let signature = host_line(host, &bytes);
+    let hosts = [(line.signed, "0"), (line.also, "1")];
+    for (host, digit) in hosts.into_iter().filter_map(|(h, d)| Some((h?, d))) {
+        let signature = numbered_line(host, &bytes, digit);
         r.attest(
             ARTIFACT,
             artifact("statecraft-cli/host-signature", &signature),
