@@ -68,6 +68,7 @@ impl Sources<'_> {
             evidence::independence(&mut evidence, resolved.via.as_ref(), &run);
         }
         r.tombstoned = tombstoned;
+        let judged = judged.into_iter().map(|j| j.record).collect();
         Ok((evidence, judged))
     }
 

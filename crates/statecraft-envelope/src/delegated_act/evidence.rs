@@ -14,7 +14,9 @@ use super::{Answer, IS_AUTHOR, JUDGE_FINDINGS, cid};
 use crate::admission::{CandidateTree, JudgeVerdict, RecordSigner};
 use crate::attestation::{ARTIFACT, Attestation};
 use crate::authority_chain::Hex;
-use crate::bundle::evidence::{ACCEPTANCE, Line, SESSION, VERDICT, in_force, judge, tree_of};
+use crate::bundle::evidence::{
+    ACCEPTANCE, Line, SESSION, VERDICT, authors, in_force, judge, tree_of,
+};
 use crate::bundle::states;
 use crate::dimensions::{IssuerTrust, Signature};
 use crate::hash::{Codec, Hash};
@@ -137,14 +139,6 @@ pub(super) fn independent(
     if shown { Ok(()) } else { Err(IS_AUTHOR) }
 }
 
-/// The host of a line whose signature counts.
-fn host(line: &Line) -> Option<&str> {
-    match &line.signer {
-        RecordSigner::Host(host) => Some(host),
-        _ => None,
-    }
-}
-
 fn shows(
     ids: &[Option<Hash>],
     lines: &[Line],
@@ -167,7 +161,7 @@ fn shows(
     let [acceptance] = rest[..] else {
         return None;
     };
-    let last = in_force(lines, (&acceptance.run, &acceptance.attempt))?;
+    let last = in_force(lines, acceptance.attempt())?;
     let accepted = acceptance.subject == ACCEPTANCE
         && acceptance.text("word") == Some("accepted")
         && acceptance.text("tree").and_then(tree_of).as_ref() == Some(tree)
@@ -176,34 +170,26 @@ fn shows(
         return None;
     }
 
-    // Every attempt whose acceptance names this tree, or none, is an author.
+    // The same authors as the reader's (spec 222), each with both its records.
+    let authors = authors(lines, None, Some(tree));
     let mut hosts = BTreeSet::new();
     let mut sessions = BTreeSet::new();
-    for a in lines.iter().filter(|l| l.subject == ACCEPTANCE) {
-        if a.text("tree").and_then(tree_of).is_some_and(|t| t != *tree) {
-            continue;
-        }
-        let on = host(a)?;
-        let mut own = lines
-            .iter()
-            .filter(|l| l.subject == SESSION && l.of(&a.run, &a.attempt))
-            .peekable();
-        own.peek()?;
-        for s in own {
-            let named = s.text("session").filter(|s| !s.is_empty())?;
-            if host(s)? != on {
+    for a in &authors {
+        hosts.insert(a.host.as_deref()?);
+        a.sessions.first()?;
+        for s in &a.sessions {
+            if !s.signed() {
                 return None;
             }
-            sessions.insert(named);
+            sessions.insert(s.session.session.as_deref()?);
         }
-        hosts.insert(on);
     }
 
     let mut counted = false;
     for v in verdicts {
         let j = judge(v, lines, Some(acceptance), Some(tree));
         let session = j.origin.session.session.as_deref()?;
-        let on = host(v)?;
+        let on = v.host()?;
         // One in force names the cited acceptance, and so its tree.
         if !j.in_force || sessions.contains(session) || (critical && hosts.contains(on)) {
             return None;

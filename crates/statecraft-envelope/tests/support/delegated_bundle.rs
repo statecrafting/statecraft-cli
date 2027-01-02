@@ -31,6 +31,8 @@ use statecraft_envelope::via::{Claimed, Execution, Via, with_artifact_via, with_
 /// The scope the test issuer is enrolled in, and the one the delegation facts
 /// live in.
 pub const PLATFORM: &str = "platform";
+/// The host a delegated registration names.
+pub const HOST: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2e";
 const T0: u64 = 1_790_000_000_000;
 
 pub fn at(ms: u64) -> Hlc {
@@ -97,7 +99,7 @@ pub fn via(delegation: &str, branch: Option<&str>) -> Via {
             run: "run-7".into(),
             attempt: "1".into(),
             branch_prefix: "agent/042/r1".into(),
-            host: "mbp-2".into(),
+            host: HOST.into(),
             host_key: Hash::of(b"TEST-ONLY host key").to_hex(),
         },
         branch: branch.map(str::to_string),

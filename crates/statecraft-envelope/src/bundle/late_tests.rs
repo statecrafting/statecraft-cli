@@ -241,6 +241,12 @@ fn every_finding_and_author_erased_after_the_admission_excuses_only_what_it_can_
         s.gone = vec![3];
         s.gone_later = vec![2];
     }));
+    // An author's record was its own host's, which here is the judge's too, and
+    // the kind is critical (spec 222 section 3.2).
+    diverges(&with(|s| {
+        s.critical = true;
+        s.gone_later = vec![0];
+    }));
     // What an artifact was is no longer said.
     diverges(&with(|s| s.erased = Erased::Kind));
 }

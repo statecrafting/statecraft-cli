@@ -558,6 +558,9 @@ struct Artifact {
     cid: Option<Cid>,
     /// The tree of the revision the cell recorded it for.
     tree: Option<CandidateTree>,
+    /// Whether its claim says that it is an attempt's session record, and of
+    /// which run and attempt, where that is stated.
+    session: Option<Option<(String, String)>>,
 }
 
 enum Bytes {
@@ -582,6 +585,7 @@ fn artifacts(
         }
         // A claim that does not read is the walk's to refuse, never this one's.
         let claim = r.claim_of(a, "artifact").ok().flatten();
+        let session = claim.as_ref().and_then(session_record);
         let stated = claim.and_then(|c| reference(ARTIFACT, &c));
         // An erased claim leaves what the signed attestation says itself.
         let kind = stated
@@ -624,6 +628,7 @@ fn artifacts(
             kind: kind.to_string(),
             bytes,
             cid,
+            session,
             tree: stated
                 .as_ref()
                 .and_then(|m| m.get("subject")?.as_map())
@@ -632,6 +637,23 @@ fn artifacts(
     }
     out.sort_by_key(|a| resolved.issued_at[&a.id]);
     (out, untyped)
+}
+
+/// Whether the claim of a run's record, which holds the record's content, says
+/// that it is an `attempt-session` record, and whose. It is the cell's word, and
+/// it is asked only of a record whose bytes are lost.
+fn session_record(claim: &Value) -> Option<Option<(String, String)>> {
+    let claims = claim.as_map()?.get("producer_claims")?.as_map()?;
+    let document = claims.get("document")?.as_map()?;
+    let payload = document.get("payload")?.as_map()?;
+    let session = text(payload, "kind") == Some("evidence")
+        && text(payload, "subject") == Some(super::evidence::SESSION);
+    session.then(|| {
+        let Some(Value::Int(attempt)) = payload.get("attempt") else {
+            return None;
+        };
+        Some((text(payload, "run_id")?.to_string(), attempt.to_string()))
+    })
 }
 
 /// Whether an evidence reference states these bytes' digest and length.
@@ -650,12 +672,17 @@ pub(super) struct RunRecord {
     /// The host whose enrolled key signed it (spec 170 section 3.4 rule 4,
     /// spec 204 section 3.5), or why none did.
     pub signer: RecordSigner,
+    /// Every host whose enrolled key signed it (spec 222 section 3.2).
+    pub hosts: Vec<String>,
     /// The tree of the revision it was submitted for, by the cell's word (spec
     /// 219 section 3.2); `None` when that is not stated.
     pub submitted: Option<CandidateTree>,
     /// The digest of its bytes, where they were first erased after the
     /// admission's entry (spec 219 section 3.4).
     pub erased_since: Option<Hash>,
+    /// Where its bytes are lost and what is left shows that it was an attempt's
+    /// session record: of which run and attempt, if that shows too.
+    pub lost_session: Option<Option<(String, String)>>,
 }
 
 /// The run records of the bundle, each with the judgement `judged` holds, or
@@ -663,7 +690,7 @@ pub(super) struct RunRecord {
 pub(super) fn run_records(
     r: &mut Reader<'_>,
     resolved: &Resolved,
-    judged: &[HostRecord],
+    judged: &[Judged],
     reading: HostReading<'_>,
 ) -> Option<Vec<RunRecord>> {
     let (carried, untyped) = artifacts(r, resolved, reading.kept);
@@ -675,7 +702,9 @@ pub(super) fn run_records(
     let records = carried
         .into_iter()
         .filter(|a| a.kind == RUN_RECORD)
-        .map(|a| RunRecord {
+        .map(|a| (judged.iter().find(|j| j.record.attestation == a.id), a))
+        .map(|(judged, a)| RunRecord {
+            lost_session: a.session.filter(|_| !matches!(a.bytes, Bytes::Carried(_))),
             erased_since: a
                 .cid
                 .filter(|cid| matches!(a.bytes, Bytes::Erased) && since(cid))
@@ -684,14 +713,51 @@ pub(super) fn run_records(
                 Bytes::Carried(b) => Some(b),
                 Bytes::Erased | Bytes::NotCarried => None,
             },
-            signer: judged
-                .iter()
-                .find(|j| j.attestation == a.id)
-                .map_or_else(|| RecordSigner::Unqualified("not-judged".into()), signer),
+            signer: judged.map_or_else(
+                || RecordSigner::Unqualified("not-judged".into()),
+                |j| j.signer.clone(),
+            ),
+            hosts: judged.map(|j| j.hosts.clone()).unwrap_or_default(),
             submitted: a.tree,
         })
         .collect();
     Some(records)
+}
+
+/// What a record signed by the qualifying keys of two hosts says of its signer.
+const TWO_HOSTS: &str = "signed-by-two-hosts";
+
+/// A host record as judged, and who signed it as evidence for a delegated
+/// decision. The first is its best line's answer. The second is asked of every
+/// line, so that none hides another by standing first (spec 222 section 3.2).
+pub(super) struct Judged {
+    pub record: HostRecord,
+    signer: RecordSigner,
+    hosts: Vec<String>,
+}
+
+impl Judged {
+    fn new(record: HostRecord, lines: &[HostRecord]) -> Judged {
+        let mut hosts: Vec<String> = lines
+            .iter()
+            .filter_map(|line| match signer(line) {
+                RecordSigner::Host(host) => Some(host),
+                _ => None,
+            })
+            .collect();
+        hosts.sort();
+        hosts.dedup();
+        let signer = match hosts.as_slice() {
+            [] => signer(&record),
+            [one] => RecordSigner::Host(one.clone()),
+            _ => RecordSigner::Unqualified(TWO_HOSTS.into()),
+        };
+        Judged {
+            record,
+            signer,
+            hosts,
+        }
+    }
 }
 
 fn signer(j: &HostRecord) -> RecordSigner {
@@ -717,7 +783,7 @@ pub(super) fn judge(
     keys: Option<&HostKeys>,
     reading: HostReading<'_>,
     until: Option<Until>,
-) -> Vec<HostRecord> {
+) -> Vec<Judged> {
     let (all, _) = artifacts(r, resolved, reading.kept);
     let (lines, records): (Vec<_>, Vec<_>) = all
         .into_iter()
@@ -756,11 +822,11 @@ pub(super) fn judge(
         let bytes = match &a.bytes {
             Bytes::Carried(b) => b,
             Bytes::Erased => {
-                out.push(unknown("bytes-erased"));
+                out.push(Judged::new(unknown("bytes-erased"), &[]));
                 continue;
             }
             Bytes::NotCarried => {
-                out.push(unknown("bytes-not-carried"));
+                out.push(Judged::new(unknown("bytes-not-carried"), &[]));
                 continue;
             }
         };
@@ -775,7 +841,7 @@ pub(super) fn judge(
             .then(|| serde_json::from_slice::<serde_json::Value>(bytes).ok())
             .flatten()
             .and_then(|v| evidence_time(v.get("timestamp")?.as_str()?));
-        let judged = lines
+        let judged: Vec<HostRecord> = lines
             .iter()
             .filter(|(l, _)| l.payload_digest == digest && domain.is_none_or(|d| d == l.domain))
             .map(|(line, raw)| {
@@ -805,20 +871,24 @@ pub(super) fn judge(
                 }
                 out
             })
-            // The best line's answer; of two alike, the earlier line's.
+            .collect();
+        // The best line's answer; of two alike, the earlier line's.
+        let best = judged
+            .iter()
             .min_by_key(|v| match (v.signature, v.issuer_trust) {
                 (Signature::Pass, IssuerTrust::Pass) => 0,
                 (Signature::Pass, IssuerTrust::Fail) => 1,
                 (Signature::Pass, _) => 2,
                 _ => 3,
             });
-        out.push(judged.unwrap_or_else(|| match unread {
+        let best = best.cloned().unwrap_or_else(|| match unread {
             Some(why) => unknown(why),
             None => HostRecord {
                 signature: Signature::Unsigned,
                 ..unknown("unsigned")
             },
-        }));
+        });
+        out.push(Judged::new(best, &judged));
     }
     out
 }
@@ -885,6 +955,50 @@ mod tests {
             ),
         ] {
             assert_eq!(signer(&record), why(expected));
+        }
+    }
+
+    /// A line by `host`, whose key an act enrols, and the word of section 3.5.
+    fn line(host: &str, word: &'static str) -> HostRecord {
+        HostRecord {
+            attestation: Hash::of(b"record"),
+            evidence_type: RUN_RECORD.into(),
+            signature: Signature::Pass,
+            issuer_trust: IssuerTrust::Pass,
+            reason: None,
+            anchor: Some(HostAnchor::TenantAct {
+                fact: Hash::of(b"fact"),
+                assurance: Assurance::Passkey,
+            }),
+            host: Some(host.into()),
+            for_delegate: Some(word),
+        }
+    }
+
+    /// Spec 222 section 3.2: every line is asked, and the order of two says
+    /// nothing.
+    #[test]
+    fn every_author_is_read_from_each_line_of_a_record() {
+        let weak = "enrolment-not-by-passkey";
+        let host = |h: &str| RecordSigner::Host(h.into());
+        let none = |w: &str| RecordSigner::Unqualified(w.into());
+        let (one, two, no): (&[&str], &[&str], &[&str]) = (&["a"], &["a", "b"], &[]);
+        for (a, b, expected, hosts) in [
+            (line("a", "counts"), line("b", weak), host("a"), one),
+            (line("a", "counts"), line("a", "counts"), host("a"), one),
+            (
+                line("a", "counts"),
+                line("b", "counts"),
+                none(TWO_HOSTS),
+                two,
+            ),
+            (line("a", weak), line("b", weak), none(weak), no),
+        ] {
+            for lines in [[a.clone(), b.clone()], [b, a]] {
+                let judged = Judged::new(lines[0].clone(), &lines);
+                assert_eq!(judged.signer, expected, "{lines:?}");
+                assert_eq!(judged.hosts, hosts, "{lines:?}");
+            }
         }
     }
 }

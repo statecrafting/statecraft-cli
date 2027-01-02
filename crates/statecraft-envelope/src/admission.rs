@@ -387,6 +387,9 @@ pub struct Author {
     pub run: String,
     /// The attempt within it.
     pub attempt: String,
+    /// The host whose attempt it is (spec 222 section 3.2); `None` where no
+    /// signature on its acceptance shows one.
+    pub host: Option<String>,
     /// Its own records of its session (spec 216 section 3.3): each session in
     /// them is the author's.
     pub sessions: Vec<RecordOrigin>,
@@ -541,6 +544,8 @@ fn conditions(
         return uncounted("not-self-made", "authoring-attempt");
     }
     // Spec 219 section 3.1: asked for every author.
+    // By run and attempt alone, whatever host either names (spec 222 section
+    // 3.2): a record copied to another host is still its author's.
     let deciding = (&via.execution.run, &via.execution.attempt);
     if evidence
         .authors
@@ -712,6 +717,9 @@ fn written<'a>(
     }
     let mut out = Vec::new();
     for author in &evidence.authors {
+        if author.host.is_none() {
+            return Err("authoring-record-unsigned");
+        }
         if author.sessions.is_empty() {
             return Err(UNRECORDED);
         }
@@ -1642,6 +1650,7 @@ mod tests {
                     authors: vec![Author {
                         run: origin("authoring").session.run,
                         attempt: origin("authoring").session.attempt,
+                        host: origin("authoring").session.host,
                         sessions: vec![origin("authoring")],
                     }],
                     acceptance: Some(AcceptanceRecord {

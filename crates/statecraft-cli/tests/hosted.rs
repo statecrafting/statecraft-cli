@@ -543,7 +543,7 @@ fn hosted_decision_via_reports_the_delegation_as_recorded_and_claimed() {
             e["execution"],
             json!({
                 "repository": "acme/widgets", "spec": "042-widgets", "run": "run-7",
-                "attempt": "1", "branchPrefix": "agent/042/r1", "host": "mbp-2",
+                "attempt": "1", "branchPrefix": "agent/042/r1", "host": delegated_bundle::HOST,
                 "hostKey": d.via.execution.host_key,
             })
         );
@@ -571,8 +571,9 @@ fn hosted_decision_via_reports_the_delegation_as_recorded_and_claimed() {
     let text = String::from_utf8_lossy(&text.stdout);
     assert!(
         text.contains(&format!(
-            "entry 0 (revision.registered): sam, via delegation {}, on host mbp-2, using account acct-2 (claimed)",
-            d.via.delegation
+            "entry 0 (revision.registered): sam, via delegation {}, on host {}, using account acct-2 (claimed)",
+            d.via.delegation,
+            delegated_bundle::HOST
         )),
         "{text}"
     );

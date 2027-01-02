@@ -92,6 +92,7 @@ fn author(who: &str) -> Author {
         ["host", "run", "attempt", "session"].map(|part| format!("{who}-{part}"));
     Author {
         sessions: vec![origin(&host, &run, &attempt, &session)],
+        host: Some(host),
         run,
         attempt,
     }

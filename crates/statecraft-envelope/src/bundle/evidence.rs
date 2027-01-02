@@ -27,13 +27,12 @@ use crate::dimensions::{AdmissionPolicy, DecisionKind};
 use crate::entry::Entry;
 use crate::fact::FactEnvelope;
 use crate::hash::{Codec, Hash};
-use crate::hlc::Hlc;
 use crate::host::evidence_time;
 use crate::human_act::{self, Act, Record};
 use crate::issuer::VerifiedRootSet;
 use crate::passkey::Credential;
 use crate::value::Value;
-use crate::via::{Submitter, Via};
+use crate::via::{Execution, Submitter, Via};
 
 /// The kind of the act that makes a grant.
 const DELEGATION_GRANT: &str = "delegation.grant";
@@ -224,12 +223,13 @@ pub(crate) struct Line {
     pub(crate) run: String,
     pub(crate) attempt: String,
     pub(crate) subject: String,
-    /// The record's own time.
-    at: Hlc,
     /// The SHA-256 of its payload, which a verdict names an acceptance by.
     pub(crate) digest: Hash,
     detail: serde_json::Value,
     pub(crate) signer: RecordSigner,
+    /// Every host whose signature on it counts. One that two hosts signed is
+    /// nobody's (spec 222 section 3.2).
+    hosts: Vec<String>,
     /// The tree of the revision it was submitted for, by the cell's word.
     submitted: Option<CandidateTree>,
 }
@@ -239,10 +239,14 @@ impl Line {
     /// `Err` for one that does not read.
     fn read(record: &RunRecord) -> Result<Option<Line>, ()> {
         let bytes = record.bytes.as_deref().ok_or(())?;
-        Line::of_bytes(bytes, record.signer.clone(), record.submitted.clone())
+        let line = Line::of_bytes(bytes, record.signer.clone(), record.submitted.clone())?;
+        Ok(line.map(|line| Line {
+            hosts: record.hosts.clone(),
+            ..line
+        }))
     }
 
-    /// The same from a record's bytes, and who signed it.
+    /// The same from a record's bytes, and who alone signed it.
     pub(crate) fn of_bytes(
         bytes: &[u8],
         signer: RecordSigner,
@@ -257,14 +261,19 @@ impl Line {
             return Ok(None);
         }
         let at = line.get("timestamp").and_then(|v| v.as_str());
+        // A record without a time does not read.
+        at.and_then(evidence_time).ok_or(())?;
         let digest = crate::hash::sha256_hex(&serde_json::to_vec(payload).map_err(|_| ())?);
         Ok(Some(Line {
             run,
             attempt: attempt.to_string(),
             subject: text("subject")?.to_string(),
-            at: at.and_then(evidence_time).ok_or(())?,
             digest: Hash::from_hex(&digest).map_err(|_| ())?,
             detail: payload.get("detail").cloned().unwrap_or_default(),
+            hosts: match &signer {
+                RecordSigner::Host(host) => vec![host.clone()],
+                _ => Vec::new(),
+            },
             signer,
             submitted,
         }))
@@ -274,20 +283,39 @@ impl Line {
         self.detail.get(k)?.as_str()
     }
 
-    pub(crate) fn of(&self, run: &str, attempt: &str) -> bool {
+    /// The host whose signature on it counts.
+    pub(crate) fn host(&self) -> Option<&str> {
+        match &self.signer {
+            RecordSigner::Host(host) => Some(host),
+            _ => None,
+        }
+    }
+
+    /// Whether keys of two hosts signed it, so that it is nobody's.
+    fn by_two_hosts(&self) -> bool {
+        self.hosts.len() > 1
+    }
+
+    /// The attempt whose record it is.
+    pub(crate) fn attempt(&self) -> Attempt<'_> {
+        (&self.run, &self.attempt, self.host())
+    }
+
+    fn of(&self, run: &str, attempt: &str) -> bool {
         self.run == run && self.attempt == attempt
+    }
+
+    /// Whether it is an acceptance that `attempt`'s host signed, alone or with
+    /// another.
+    fn accepts_for(&self, (run, attempt, host): Attempt<'_>) -> bool {
+        self.subject == ACCEPTANCE
+            && self.of(run, attempt)
+            && host.is_some_and(|host| self.hosts.iter().any(|h| h == host))
     }
 
     /// The number a run gave its acceptance, in the order of its record.
     fn number(&self) -> Option<(usize, &str)> {
         self.text("id").map(|id| (id.len(), id))
-    }
-
-    /// The tree an acceptance names, or the one it was submitted for.
-    fn names_or_submitted(&self) -> Option<CandidateTree> {
-        self.text("tree")
-            .and_then(tree_of)
-            .or_else(|| self.submitted.clone())
     }
 
     /// Who produced it. The host is the one whose key signed it; `session` is
@@ -323,59 +351,93 @@ pub(crate) fn tree_of(oid: &str) -> Option<CandidateTree> {
     })
 }
 
-/// The attempts that wrote `tree`'s content (spec 219 section 3.1), `named`
-/// first. An attempt's last acceptance says which content is its. One is
-/// replaced only by a signed one that its time and its number both put later:
-/// what anybody could have written takes no author away.
-fn authors(lines: &[Line], named: (&str, &str), tree: Option<&CandidateTree>) -> Vec<Author> {
+/// An attempt is one host's (spec 222 section 3.2): its run, its number, and the
+/// host that signed its records, or `None` where no signature shows one.
+pub(crate) type Attempt<'a> = (&'a str, &'a str, Option<&'a str>);
+
+/// The attempts that wrote `tree`'s content, `named` first: each with an
+/// acceptance of it, whatever its word and whether or not a later one replaced
+/// it (spec 222 section 3.1).
+pub(crate) fn authors(
+    lines: &[Line],
+    named: Option<&Execution>,
+    tree: Option<&CandidateTree>,
+) -> Vec<Author> {
     let of = |subject: &'static str| lines.iter().filter(move |l| l.subject == subject);
-    let replaced = |a: &Line| {
-        of(ACCEPTANCE).any(|b| {
-            b.of(&a.run, &a.attempt)
-                && matches!(b.signer, RecordSigner::Host(_))
-                && b.at > a.at
-                && matches!((a.number(), b.number()), (Some(a), Some(b)) if b > a)
+    let (signed, unsigned): (Vec<&Line>, Vec<&Line>) = of(ACCEPTANCE)
+        .filter(|a| match a.text("tree").and_then(tree_of) {
+            Some(named) => Some(&named) == tree,
+            // One that says of no tree what it is about may be about this one,
+            // while no later acceptance of its attempt says more.
+            None => {
+                a.submitted.as_ref().is_none_or(|t| Some(t) == tree)
+                    && (a.host().is_none() || !replaced(a, lines))
+            }
         })
-    };
-    let wrote = of(ACCEPTANCE)
-        // One that says of no tree what it is about may be about this one.
-        .filter(|a| a.names_or_submitted().is_none_or(|t| Some(&t) == tree))
-        .filter(|a| !replaced(a))
-        .map(|a| (a.run.as_str(), a.attempt.as_str()));
-    let mut attempts = vec![named];
-    for attempt in wrote {
+        .partition(|a| a.host().is_some());
+    let mut attempts: Vec<Attempt<'_>> = named
+        .map(|e| (e.run.as_str(), e.attempt.as_str(), Some(e.host.as_str())))
+        .into_iter()
+        .collect();
+    let mut add = |attempt| {
         if !attempts.contains(&attempt) {
             attempts.push(attempt);
+        }
+    };
+    for a in &signed {
+        add(a.attempt());
+    }
+    // An unsigned one shows no host. It adds nothing beside a signed one of the
+    // same run and attempt that makes an author. One that two hosts signed may be
+    // either's, and is never passed over.
+    for a in unsigned {
+        if a.by_two_hosts() || !signed.iter().any(|b| b.of(&a.run, &a.attempt)) {
+            add(a.attempt());
         }
     }
     attempts
         .into_iter()
-        .map(|(run, attempt)| Author {
+        .map(|(run, attempt, host)| Author {
             run: run.into(),
             attempt: attempt.into(),
+            host: host.map(str::to_string),
             sessions: of(SESSION)
                 .filter(|l| l.of(run, attempt))
+                // An unsigned one may be this host's, and serves nobody.
+                .filter(|l| l.host().is_none() || l.host() == host)
                 .map(|l| l.origin(l.text("session")))
                 .collect(),
         })
         .collect()
 }
 
-/// The acceptance in force of the attempt the registration names: its last
-/// (spec 082 section 3.5), which its id numbers in the order of the run's
-/// record. Its time has to agree: a clock set back, or two at one time, leaves
-/// it open which is meant.
-pub(crate) fn in_force<'a>(lines: &'a [Line], (run, attempt): (&str, &str)) -> Option<&'a Line> {
-    let own: Vec<&Line> = lines
+/// Whether a later acceptance that its host alone signed stands in place of `a`.
+/// Two that share the highest number replace each other by nothing. While one
+/// that its host signed, alone or with another, has no number, nothing says
+/// which is last, and none is replaced (spec 222 section 3.2).
+fn replaced(a: &Line, lines: &[Line]) -> bool {
+    let attempt = a.attempt();
+    let signed = || lines.iter().filter(|l| l.accepts_for(attempt));
+    signed().all(|l| l.number().is_some())
+        && signed().any(|l| !l.by_two_hosts() && l.number() > a.number())
+}
+
+/// The acceptance in force of `attempt`: the last one its host alone signed (spec
+/// 082 section 3.5). The number in its id says which is last, and nothing else
+/// does (spec 222 section 3.2). None is in force where two share that number and
+/// differ, where one has no number, and where one that a second host signed too
+/// has a number that is not lower.
+pub(crate) fn in_force<'a>(lines: &'a [Line], attempt: Attempt<'_>) -> Option<&'a Line> {
+    let signed: Vec<&Line> = lines.iter().filter(|l| l.accepts_for(attempt)).collect();
+    let last = *signed
         .iter()
-        .filter(|l| l.subject == ACCEPTANCE && l.of(run, attempt))
-        .collect();
-    let last = *own.iter().max_by_key(|l| l.at)?;
-    last.number()?;
-    own.iter()
-        .filter(|l| l.digest != last.digest)
-        .all(|l| l.at < last.at && l.number().is_some_and(|n| Some(n) < last.number()))
-        .then_some(last)
+        .filter(|l| !l.by_two_hosts())
+        .max_by_key(|l| l.number())?;
+    let clear = signed
+        .iter()
+        .filter(|l| l.by_two_hosts() || l.digest != last.digest)
+        .all(|l| l.number().is_some() && l.number() < last.number());
+    (last.number().is_some() && clear).then_some(last)
 }
 
 /// A judge's record as the evaluator takes it. Its tree is that of the
@@ -426,7 +488,9 @@ pub(crate) fn judge(
 /// records, from every host record the bundle carries, whichever attempt and
 /// revision it is about (spec 170 section 3.4, spec 219 section 3). A record
 /// that does not read, or whose bytes are erased, may be an author's or a
-/// judge's with findings, so with one of them nothing is supplied.
+/// judge's with findings, so with one of them nothing is supplied. One that is
+/// shown to be a session record is neither, and matters only to an author it is
+/// shown to be of (spec 222 section 3.4).
 pub(super) fn independence(
     evidence: &mut DelegatedEvidence,
     registered: Option<&Via>,
@@ -435,16 +499,29 @@ pub(super) fn independence(
     let Some(Via { execution, .. }) = registered else {
         return;
     };
-    let named = (execution.run.as_str(), execution.attempt.as_str());
-    let Ok(lines) = records
-        .iter()
+    let (lost, kept): (Vec<_>, Vec<_>) = records.iter().partition(|r| r.lost_session.is_some());
+    let Ok(lines) = kept
+        .into_iter()
         .filter_map(|r| Line::read(r).transpose())
         .collect::<Result<Vec<Line>, ()>>()
     else {
         return;
     };
     let tree = evidence.tree.clone();
-    evidence.authors = authors(&lines, named, tree.as_ref());
+    let authors = authors(&lines, Some(execution), tree.as_ref());
+    let of_an_author = |r: &&RunRecord| {
+        let of = r.lost_session.as_ref().and_then(Option::as_ref);
+        of.is_some_and(|(run, n)| authors.iter().any(|a| (&a.run, &a.attempt) == (run, n)))
+    };
+    if lost.iter().any(of_an_author) {
+        return;
+    }
+    evidence.authors = authors;
+    let named = (
+        execution.run.as_str(),
+        execution.attempt.as_str(),
+        Some(execution.host.as_str()),
+    );
     let acceptance = in_force(&lines, named);
     evidence.judges = lines
         .iter()
@@ -471,15 +548,17 @@ pub(super) fn completed(
 ) -> Option<DelegatedEvidence> {
     let tree = evidence.tree.clone()?;
     let mut taken = 0;
-    let mut said = |run: &str, attempt: &str| {
+    // An attempt's own records are signed by its host (spec 222 section 3.2).
+    let mut said = |run: &str, attempt: &str, by: Option<&str>| {
         taken += 1;
-        let host = format!("erased record {taken}");
+        let session = format!("erased record {taken}");
+        let host = by.map_or_else(|| session.clone(), str::to_string);
         RecordOrigin {
             session: RecordSession {
                 host: Some(host.clone()),
                 run: run.into(),
                 attempt: attempt.into(),
-                session: Some(host.clone()),
+                session: Some(session),
             },
             cell: false,
             signer: RecordSigner::Host(host),
@@ -487,7 +566,8 @@ pub(super) fn completed(
     };
     for a in &mut evidence.authors {
         if a.sessions.is_empty() {
-            a.sessions.push(said(&a.run, &a.attempt));
+            let session = said(&a.run, &a.attempt, a.host.as_deref());
+            a.sessions.push(session);
         }
     }
     let named = &registered?.execution;
@@ -511,7 +591,7 @@ pub(super) fn completed(
             digest,
             word: "accepted".into(),
             tree: Some(tree.clone()),
-            origin: said(&named.run, &named.attempt),
+            origin: said(&named.run, &named.attempt, Some(&named.host)),
         });
     }
     let on = evidence.acceptance.as_ref().map(|a| a.digest);
@@ -523,7 +603,7 @@ pub(super) fn completed(
             verdict: JudgeVerdict::NoFindings,
             in_force: true,
             tree: Some(tree),
-            origin: said(&named.run, &named.attempt),
+            origin: said(&named.run, &named.attempt, None),
         });
     }
     (taken <= erased).then_some(evidence)
@@ -575,8 +655,10 @@ mod tests {
         });
         RunRecord {
             erased_since: None,
+            lost_session: None,
             bytes: Some(line.to_string().into_bytes()),
             signer: RecordSigner::Host(host.into()),
+            hosts: vec![host.into()],
             submitted: None,
         }
     }
@@ -650,8 +732,10 @@ mod tests {
             .lines()
             .map(|line| RunRecord {
                 erased_since: None,
+                lost_session: None,
                 bytes: Some(line.as_bytes().to_vec()),
                 signer: RecordSigner::Host("author".into()),
+                hosts: vec!["author".into()],
                 submitted: None,
             })
             .collect();
@@ -731,10 +815,12 @@ mod tests {
             .iter()
             .map(|o| (o.session.host.as_deref(), o.session.session.as_deref()))
             .collect();
-        assert_eq!(
-            named,
-            [(Some("author"), Some("s-1")), (Some("other"), Some("s-2"))]
-        );
+        assert_eq!(named, [(Some("author"), Some("s-1"))], "another host's");
+        let twice = read(&[
+            session(1, "author", json!("s-1")),
+            session(2, "author", json!("s-2")),
+        ]);
+        assert_eq!(twice.authors[0].sessions.len(), 2);
         for none in [Json::Null, json!(""), json!(7)] {
             let out = read(&[session(1, "author", none)]);
             assert_eq!(out.authors[0].sessions[0].session.session, None);
@@ -747,10 +833,10 @@ mod tests {
         attempts.into_iter().map(|a| a.attempt).collect()
     }
 
-    /// Spec 219 section 3.1: an attempt's last acceptance says what it wrote,
-    /// whatever its word.
+    /// Spec 222 section 3.1: each acceptance says what its attempt wrote,
+    /// whatever its word and whether or not a later one replaced it.
     #[test]
-    fn every_author_is_an_attempt_whose_last_acceptance_is_of_the_tree() {
+    fn every_author_is_an_attempt_with_an_acceptance_of_the_tree() {
         let of = |n: u32, id: u32, second: u32, word: &str, tree: Json| {
             let detail = json!({
                 "id": format!("acceptance-{id:06}"),
@@ -765,6 +851,7 @@ mod tests {
         };
         let unsigned = |mut r: RunRecord| {
             r.signer = RecordSigner::Unqualified("unsigned".into());
+            r.hosts.clear();
             r
         };
         let case = |records: &[RunRecord], authors: &[&str]| {
@@ -777,22 +864,16 @@ mod tests {
         case(&[of(3, 1, 1, "accepted", json!("7e".repeat(32)))], &["2"]);
         let first = || of(3, 1, 1, "accepted", this.clone());
         let later = || of(3, 2, 2, "accepted", other.clone());
-        case(&[first(), later()], &["2"]);
-        // What does not clearly come after it, or is unsigned, replaces nothing.
+        case(&[first(), later()], &["2", "3"]);
         case(&[first(), unsigned(later())], &["2", "3"]);
-        case(
-            &[first(), of(3, 2, 1, "accepted", other.clone())],
-            &["2", "3"],
-        );
-        case(
-            &[later(), of(3, 1, 3, "accepted", this.clone())],
-            &["2", "3"],
-        );
         // One that names no tree is of the tree it was submitted for.
         let none = || of(3, 1, 1, "failed", Json::Null);
         case(&[submitted(none(), TREE)], &["2", "3"]);
         case(&[submitted(none(), &"ab".repeat(20))], &["2"]);
         case(&[none()], &["2", "3"]);
+        // While no later one of its attempt says more.
+        case(&[none(), later()], &["2"]);
+        case(&[none(), unsigned(later())], &["2", "3"]);
     }
 
     /// Spec 219 section 3.2: whose tree a judge's findings are about.
@@ -814,6 +895,7 @@ mod tests {
             let mut v = verdict("findings", "c9", &named(a));
             v.submitted = submitted.and_then(tree_of);
             v.signer = RecordSigner::Unqualified("unsigned".into());
+            v.hosts.clear();
             v
         };
         let (this, that) = (of_tree(json!(TREE)), of_tree(json!(other)));
@@ -862,13 +944,55 @@ mod tests {
         assert_eq!(out.judges[0].origin.session.session, None);
     }
 
+    /// Spec 222 section 3.2: an acceptance that two hosts signed puts none in
+    /// force, for the attempt that either of them has.
+    #[test]
+    fn every_author_s_last_acceptance_is_signed_by_its_host_alone() {
+        let by = |hosts: &[&str], record: RunRecord| RunRecord {
+            signer: RecordSigner::Unqualified("signed-by-two-hosts".into()),
+            hosts: hosts.iter().map(|h| h.to_string()).collect(),
+            ..record
+        };
+        let unnumbered = || {
+            let detail = json!({"word": "accepted", "candidate": "c2", "tree": TREE});
+            record(21, "author", "acceptance", detail)
+        };
+        let mine = ["author", "other"];
+        for (name, other, stands) in [
+            ("a later one", by(&mine, accepted(20, "c2")), false),
+            (
+                "one of its number",
+                by(&mine, numbered(10, 11, "c2")),
+                false,
+            ),
+            ("its own bytes", by(&mine, accepted(10, "c1")), false),
+            ("one without a number", by(&mine, unnumbered()), false),
+            ("an earlier one", by(&mine, accepted(5, "c2")), true),
+            (
+                "two others'",
+                by(&["other", "third"], accepted(20, "c2")),
+                true,
+            ),
+            ("its host's without a number", unnumbered(), false),
+        ] {
+            let acceptance = accepted(10, "c1");
+            let digest = named(&acceptance);
+            let out = read(&[acceptance, other]);
+            let found = out.acceptance.map(|a| a.digest.to_hex());
+            assert_eq!(found, stands.then_some(digest), "{name}");
+        }
+        assert!(read(&[unnumbered()]).acceptance.is_none());
+    }
+
     #[test]
     fn what_cannot_be_read_leaves_nothing_supplied() {
         let digest = named(&accepted(10, "c1"));
         let unread = |bytes: Option<&[u8]>| RunRecord {
             erased_since: None,
+            lost_session: None,
             bytes: bytes.map(<[u8]>::to_vec),
             signer: RecordSigner::Unqualified("unsigned".into()),
+            hosts: vec![],
             submitted: None,
         };
         for (name, extra) in [
@@ -890,14 +1014,13 @@ mod tests {
 
     #[test]
     fn every_author_has_one_clear_last_acceptance() {
-        for (name, extra) in [
-            ("another at the same time", accepted(10, "c2")),
-            // The run wrote it later, and its clock had been set back.
-            ("a later one with an earlier time", numbered(11, 5, "c1")),
-        ] {
-            let out = read(&[accepted(10, "c1"), extra]);
-            assert_eq!(out.acceptance, None, "{name}");
-        }
+        // The number says it, whatever the clock said.
+        let later = numbered(11, 5, "c1");
+        let digest = named(&later);
+        let out = read(&[accepted(10, "c1"), later]);
+        assert_eq!(out.acceptance.unwrap().digest.to_hex(), digest);
+        let out = read(&[accepted(10, "c1"), numbered(10, 12, "c2")]);
+        assert_eq!(out.acceptance, None, "two with one number");
     }
 
     #[test]
@@ -917,8 +1040,10 @@ mod tests {
     fn a_signature_that_does_not_qualify_is_not_a_hosts() {
         let mut acceptance = accepted(10, "c1");
         acceptance.signer = RecordSigner::Unqualified("key-revoked".into());
-        let a = read(&[acceptance]).acceptance.unwrap();
-        assert_eq!(a.origin.session.host, None);
-        assert!(!a.origin.signed());
+        acceptance.hosts.clear();
+        let out = read(&[acceptance]);
+        assert_eq!(out.acceptance, None);
+        let hosts: Vec<_> = out.authors.iter().map(|a| a.host.as_deref()).collect();
+        assert_eq!(hosts, [Some("author"), None]);
     }
 }
