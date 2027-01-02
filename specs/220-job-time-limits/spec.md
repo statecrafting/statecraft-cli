@@ -2,7 +2,7 @@
 id: "220-job-time-limits"
 title: "Setup profile revision 56: every job of the CI workflow ends by a time limit, and a job that the limit ended is red in ci-gate"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2027-01-02"
 summary: >
   Amends spec 058's workflow. Only the AI review's job has a time limit today, so a

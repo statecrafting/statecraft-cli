@@ -22,7 +22,7 @@
       }
     ],
     "id": "220-job-time-limits",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-code-job",
@@ -85,6 +85,6 @@
     "summary": "Amends spec 058's workflow. Only the AI review's job has a time limit today, so a job that hangs runs until GitHub ends it after six hours, and holds a self-hosted runner for as long. Revision 56 gives the code job 120 minutes, which a project can change with a setup parameter, and the profile's other jobs 20. A job that the limit ended is a failure at ci-gate and never a skip.\n",
     "title": "Setup profile revision 56: every job of the CI workflow ends by a time limit, and a job that the limit ended is red in ci-gate"
   },
-  "shardHash": "0a6c5be6e09b947a4b7327b8be27d2312823fcb4d9fd30acdf6a8f87899551bb",
+  "shardHash": "2002f74050356c427d7017bef0aa4ac75002858a9d12f36121de6a5a85d311ef",
   "specVersion": "1.11.0"
 }
