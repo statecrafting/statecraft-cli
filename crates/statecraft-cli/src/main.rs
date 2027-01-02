@@ -998,7 +998,8 @@ fn dispatch(invocation: &Invocation) -> i32 {
             }
         }
         // Spec 123: the one caller of run-record submission, reached only by
-        // the operator's explicit invocation (section 3.1 item 4).
+        // the operator's explicit invocation (section 3.1 item 4) or a timer
+        // that the person set up (spec 225 section 3.1).
         Verb::HostedSubmitRecords => {
             match statecraft_cli::hosted::submit_records(
                 &home,

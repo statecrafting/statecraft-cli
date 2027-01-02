@@ -4,7 +4,7 @@
 //! network beyond the loopback port, and every token is a fixture's.
 //!
 //! `v1_` is the spec's V-1; the other tests are section 3.9's rows, each
-//! asserting the exit code and the reason word.
+//! asserting the exit code and the reason word. `started_again_` is spec 225's.
 
 #![cfg(unix)]
 
@@ -16,6 +16,15 @@ mod json_naming;
 
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
+
+#[path = "support/provider_token.rs"]
+mod provider_token;
+
+#[path = "support/review_fixture.rs"]
+mod review_fixture;
+
+#[path = "support/delegated_fixture.rs"]
+mod delegated_fixture;
 
 use cell::{Cell, Request, discovery, json as answer, jwt};
 use serde_json::{Value, json};
@@ -1195,7 +1204,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// R-1: an unknown option is usage, and nothing but the binary's dispatch
-/// calls the verb: no other verb, no loop step and no worker.
+/// calls the verb: no other verb, no loop step and no worker (spec 225 R-1
+/// says the same of a delegated run).
 #[test]
 fn only_the_operators_invocation_reaches_the_verb() {
     let f = Fixture::new(&Script::default());
@@ -1203,6 +1213,14 @@ fn only_the_operators_invocation_reaches_the_verb() {
         &["hosted", "submit-records"][..],
         &["hosted", "submit-records", f.path(), "--automatic"][..],
         &["hosted", "submit-records", f.path(), "--run"][..],
+        &[
+            "hosted",
+            "submit-records",
+            f.path(),
+            "--delegated",
+            "--run",
+            RUN,
+        ][..],
     ] {
         assert_eq!(f.run(args).status.code(), Some(3), "{args:?}");
     }
@@ -1236,4 +1254,231 @@ fn only_the_operators_invocation_reaches_the_verb() {
             "statecraft-cli/src/main.rs",
         ]
     );
+}
+
+/// Spec 225: what a timer that a person set up starts, again and again. No verb
+/// here has a terminal.
+mod timer {
+    use super::cell::{self, Cell, Request};
+    use super::delegated_fixture::*;
+    use super::review_fixture::{Fixture, RUN as SPEC};
+    use super::{SUBMISSIONS, sha256};
+    use serde_json::{Value, json};
+    use statecraft_run::record::{Entry, Identity, Kind};
+    use statecraft_run::session::INTENT_SUBJECT;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU16, Ordering};
+
+    /// A cell that takes everything, and answers the next submission with the
+    /// status in the number, once.
+    fn taking_cell() -> (Cell, Arc<AtomicU16>) {
+        let next = Arc::new(AtomicU16::new(0));
+        let (takes, answers) = (taking(|_| (), |_| ()), next.clone());
+        let cell = Cell::start(Box::new(move |_, request, _| {
+            if request.path == SUBMISSIONS {
+                match answers.swap(0, Ordering::SeqCst) {
+                    0 => {}
+                    503 => return cell::json(503, json!({})),
+                    status => return word(status, "delegation-scope"),
+                }
+            }
+            takes(request)
+        }));
+        (cell, next)
+    }
+
+    /// The fixture at the cell, with the remote every record names.
+    fn at(cell: &Cell) -> Fixture {
+        let f = at_cell(&cell.origin, true);
+        with_origin(&f);
+        f
+    }
+
+    fn timer(f: &Fixture) -> (i32, Value) {
+        submit_records(f, &["--delegated"])
+    }
+
+    fn submissions(cell: &Cell) -> Vec<Request> {
+        let asked = after_mints(cell).into_iter();
+        asked.filter(|r| r.path == SUBMISSIONS).collect()
+    }
+
+    fn outcomes(answer: &Value) -> Vec<(&str, i64)> {
+        let runs = answer["runs"].as_array().unwrap().iter();
+        runs.map(|r| {
+            let word = r["reason"].as_str().or(r["outcome"].as_str());
+            (word.unwrap_or_default(), r["exit"].as_i64().unwrap())
+        })
+        .collect()
+    }
+
+    /// A run like the delegated one, whose intent `change` edits.
+    fn run_beside(f: &Fixture, run: &str, change: fn(&mut Value)) {
+        let mut chain = f.chain();
+        let entries = chain.entries().into_iter();
+        let mut intents = entries.filter(|e| e.subject == INTENT_SUBJECT);
+        let mut intent = intents.next().unwrap();
+        intent.run_id = run.into();
+        intent.idempotency_key = None;
+        change(&mut intent.detail);
+        let answer = Entry {
+            kind: Kind::Evidence,
+            run_id: run.into(),
+            attempt: 1,
+            subject: "question-answer".into(),
+            idempotency_key: None,
+            detail: json!({"question": "q1", "behavior": "allow", "note": run}),
+            effect_id: Identity::Absent,
+        };
+        for entry in [intent, answer] {
+            let id = format!("fixture/{}", chain.records().len());
+            chain.append(&id, "2027-01-02T00:00:00Z", &entry).unwrap();
+        }
+    }
+
+    fn chainless(detail: &mut Value) {
+        detail.as_object_mut().unwrap().remove("delegation");
+    }
+
+    fn unread() -> String {
+        format!("{SPEC}.{}", "0123456789abcdef".repeat(2))
+    }
+
+    /// R-1, R-2: it sends the delegated run under its chain and leaves the
+    /// person's own run out; with all of it at the cell it asks nothing; and
+    /// what was not there at one start goes at the next.
+    #[test]
+    fn started_again_sends_what_is_new_and_no_chainless_run() {
+        let (cell, _) = taking_cell();
+        let f = at(&cell);
+        let (run, _) = accepted(&f);
+        run_beside(&f, "my-own-run", chainless);
+
+        let (code, answer) = timer(&f);
+        assert_eq!(code, 0, "{answer}");
+        assert_eq!(outcomes(&answer), [("accepted", 0)], "{answer}");
+        assert_eq!(answer["runs"][0]["run"], json!(run));
+        let sent = after_mints(&cell);
+        for request in &sent {
+            presented(request);
+            let body = String::from_utf8_lossy(&request.body).into_owned();
+            assert!(!body.contains("my-own-run"), "{body}");
+        }
+        assert!(!submissions(&cell).is_empty());
+
+        for _ in 0..2 {
+            let (code, answer) = timer(&f);
+            assert_eq!(code, 0, "{answer}");
+            assert_eq!(outcomes(&answer), [("nothing-to-submit", 0)]);
+        }
+        assert_eq!(after_mints(&cell).len(), sent.len());
+
+        answered(&f, &run, 1);
+        let before = submissions(&cell).len();
+        let (code, answer) = timer(&f);
+        assert_eq!((code, outcomes(&answer)), (0, vec![("accepted", 0)]));
+        let new = &submissions(&cell)[before..];
+        assert_eq!(new.len(), 1);
+        presented(&new[0]);
+        let body = String::from_utf8_lossy(&new[0].body).into_owned();
+        assert_eq!(body.matches("question-answer").count(), 1, "{body}");
+
+        // The chainless run is still the person's to send.
+        let (code, answer) = submit_records(&f, &["--run", "my-own-run"]);
+        assert_eq!(code, 0, "{answer}");
+        assert_eq!(answer["outcome"], "accepted");
+    }
+
+    /// R-2: a group whose answer was lost is the same request again, and no
+    /// later run is tried before.
+    #[test]
+    fn started_again_after_a_lost_answer_is_the_same_request() {
+        let (cell, next) = taking_cell();
+        let f = at(&cell);
+        accepted(&f);
+        run_beside(&f, &unread(), |detail| {
+            detail["delegation"] = json!({"id": 7});
+        });
+        next.store(503, Ordering::SeqCst);
+        let (code, answer) = timer(&f);
+        assert_eq!(code, 4, "{answer}");
+        assert_eq!(outcomes(&answer), [("submission-failed", 4)]);
+        assert_eq!(answer["reason"], "submission-failed");
+        assert_eq!(answer["notTried"], json!([unread()]));
+        let lost = submissions(&cell);
+        assert_eq!(lost.len(), 1);
+
+        timer(&f);
+        let again = submissions(&cell)[1].clone();
+        assert!(lost[0].header("Idempotency-Key").is_some());
+        let key = |r: &Request| r.header("Idempotency-Key").map(str::to_string);
+        assert_eq!(key(&again), key(&lost[0]));
+        assert_eq!(sha256(&again.body), sha256(&lost[0].body));
+    }
+
+    /// A run that is refused answers so at each start, and the next one is sent
+    /// all the same.
+    #[test]
+    fn started_again_a_refused_run_does_not_hold_the_next() {
+        let (cell, next) = taking_cell();
+        let f = at(&cell);
+        let (run, _) = accepted(&f);
+        run_beside(&f, &unread(), |detail| {
+            detail["delegation"] = json!({"id": 7});
+        });
+        next.store(403, Ordering::SeqCst);
+        let (code, answer) = timer(&f);
+        assert_eq!(code, 2, "{answer}");
+        let refused = ("delegation-invalid", 2);
+        assert_eq!(
+            outcomes(&answer),
+            [("delegation-scope", 2), refused],
+            "{answer}"
+        );
+        assert_eq!(answer["reason"], "delegation-scope");
+        assert_eq!(answer["runs"][0]["run"], json!(run));
+        for first in ["accepted", "nothing-to-submit"] {
+            let (code, answer) = timer(&f);
+            assert_eq!(code, 2, "{answer}");
+            assert_eq!(outcomes(&answer), [(first, 0), refused], "{answer}");
+        }
+    }
+
+    /// What needs a person ends with its word, and nothing is asked.
+    #[test]
+    fn started_again_without_a_sign_in_says_so() {
+        let (cell, _) = taking_cell();
+        let f = at(&cell);
+        let (run, _) = accepted(&f);
+        lapse(&f, &cell, &run, 1);
+        std::fs::write(f.bin.path().join("session.sh"), "echo more > more.txt\n").unwrap();
+        accepted(&f);
+        let origin = statecraft_hosted::Origin::parse(&cell.origin).unwrap();
+        let store = statecraft_hosted::credential::Store::new(f.home.path());
+        assert!(store.delete(&origin).unwrap());
+        let (code, answer) = timer(&f);
+        assert_eq!(code, 2, "{answer}");
+        let said = answer["runs"][0]["summary"].as_str().unwrap();
+        assert!(said.contains("log in to"), "{answer}");
+        assert_eq!(after_mints(&cell).len(), 0);
+    }
+
+    /// A run of another cell has nothing that may be sent to this one.
+    #[test]
+    fn started_again_leaves_a_run_of_another_cell_out() {
+        let (cell, _) = taking_cell();
+        let f = at(&cell);
+        let (run, _) = accepted(&f);
+        let other = ["--delegated", "--cell", "http://127.0.0.1:9"];
+        let (code, answer) = submit_records(&f, &other);
+        assert_eq!(code, 0, "{answer}");
+        assert_eq!(answer["runs"], json!([]));
+        assert_eq!(answer["otherCell"], json!([run]));
+        assert_eq!(after_mints(&cell).len(), 0);
+        // A plan asks nothing either.
+        let (code, answer) = submit_records(&f, &["--delegated", "--plan"]);
+        assert_eq!(code, 0, "{answer}");
+        assert!(answer["runs"][0]["plan"]["submissions"].is_array());
+        assert_eq!(after_mints(&cell).len(), 0);
+    }
 }
