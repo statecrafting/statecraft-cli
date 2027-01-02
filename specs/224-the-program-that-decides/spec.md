@@ -121,7 +121,11 @@ grant, and a start that decides reads twice. Every five minutes stays well insid
 Before anything is sent, `decide` checks that no halt is in force, that both secrets are usable
 (section 3.2), and that the host holds a signing key. A failure is a refusal, exit 2.
 
-One `decide` runs at a time on a host. A second one is refused `decide-in-progress`.
+One `decide` runs at a time on a host. Each takes an exclusive lock on a file of its own in
+`~/.statecraft-host/delegate/` and holds it until it ends. The lock belongs to the open file, so it
+ends with the process, however that ends. A second one is refused `decide-in-progress`, and one that
+cannot take the lock for another reason is refused too. This keeps the product's own starts apart. It
+holds back no program that ignores the lock and no other computer (section 3.6).
 
 ### 3.2 The two secrets
 
@@ -282,7 +286,8 @@ and its reason. The record holds no secret and no record's content.
 | The cell does not answer, before an act was confirmed | ends `hub-required`, exit 2; nothing is decided offline |
 | A halt comes into force while it runs | the session is ended and nothing is signed |
 
-`decided` is exit 0. A decision left to the person, and `unknown`, are exit 1. A refusal is exit 2.
+`decided` is exit 0. A decision left to the person, and `unknown`, are exit 1. A refusal is exit 2, and
+so are `moved` and every row of this table but `delegate-scope-too-large`, which is left to the person.
 
 ### 3.9 Before a release carries it
 
