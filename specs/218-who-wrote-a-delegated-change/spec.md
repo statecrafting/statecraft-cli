@@ -133,8 +133,11 @@ platform's word for evidence that does not show independence.
   spec 187 section 3.4 recomputes the head. `ci-gate` does that recomputation and hands
   the verb the tree as an operand, because the verb reads no repository.
 
-Until spec 187's recomputation is built, every delegated `spec.complete` is refused. So
-completions come after review exceptions.
+Until spec 187's recomputation is built, `ci-gate` has no such tree to hand over. No
+acceptance can then be shown to be about the change, so nobody is shown to have written
+it, and every delegated `spec.complete` is refused `delegate-is-author`, as where a
+record is missing. Platform spec 021 takes the same word. So completions come after
+review exceptions.
 
 A `spec.ratify` has no author's run and asks for no evidence. This section and section
 3.1 do not touch it.
@@ -164,7 +167,9 @@ its verdict.
 set, or one on the principal's own work. It still could not make an act the delegate did
 not sign, or one outside what the owner granted.
 
-`critical` on `spec.ratify` stays refused `delegation-not-admitted` (section 6).
+**A `spec.ratify`** has no judge. This text does not change what spec 172 section 5 has
+for `critical` on that kind: the act is refused `delegation-not-admitted`. Section 6 asks
+the owner whether that is to stay.
 
 ### 3.4 What does not change
 
@@ -201,7 +206,7 @@ Every other condition of spec 172 section 3.6 holds in each row. The kind is
 | `critical`, the judge from another enrolled host | admitted |
 | `cap` and `distinct` | admitted, `cellOnly` is `["cap", "distinct"]` |
 | `distinct`, and a judge in the author's session | refused `delegate-is-author`, `cellOnly` is `["distinct"]` |
-| `critical` on a `spec.ratify` | refused `delegation-not-admitted` |
+| `critical` on a `spec.ratify` | refused `delegation-not-admitted`, as today |
 | A `spec.complete`, before spec 187's recomputation is built | refused `delegate-is-author` |
 
 ### 3.6 The platform

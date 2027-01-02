@@ -53,14 +53,14 @@
     "sectionDigests": {
       "1-purpose": "c2feef59f8d95259314da56b34fcd3214d9fdf7c1ff9288ba3572b7095469b5a",
       "2-territory": "85a2924bc4bb74fdee3e34584d65b0feec29fa0a189244eac62061ec8a6e1060",
-      "218-who-wrote-a-change-a-machine-decides-on-and-the-limits-it-decides-within": "7d9358c84e445dd3d748541e04c03956ec26b0ed37f425073938f8bc8aa49ca2",
+      "218-who-wrote-a-change-a-machine-decides-on-and-the-limits-it-decides-within": "033f11d8f6068f5439da52b5c3fb1b97ca064196ebd5c9a980192c2628298401",
       "3-1-who-wrote-the-change": "07d9ccc0e61dea166ef44b33fcadcdd85582c8929c2b5d5917f5190dd4437b7a",
-      "3-2-the-tree-that-is-compared": "e1b2bb02e4bf7bf0d0551883129b31a8824e4c80f834f1c384b5b203a2bfa78c",
-      "3-3-the-three-limits": "f8876cd70785ed1cac93e5cfadfe11166259f3b4bcb18189e1eaadadce63ca17",
+      "3-2-the-tree-that-is-compared": "52d33aac0eaa3b509255d968dc3586e61d9f51e0cd2ee3dfd4633c6096ffabc1",
+      "3-3-the-three-limits": "f2b518029f7bd98224b888be34f15a96ac9c047993758dde9cfdc63f34bc0f65",
       "3-4-what-does-not-change": "ec98c47ba34ff233b802a008ff9597a707900b338a2bd33e3e1f807f4b8e0fb5",
-      "3-5-scenarios": "e39fef3f98f15e6231b694228ccd59a2eab08b3b02b825c9361ef1fced565d9f",
+      "3-5-scenarios": "c02bf6e5a7cf9e3e158ec6a2c0c3739ca4ff26a086c8e3b5b844e5c3c1f1f04e",
       "3-6-the-platform": "e704c6b5325370977b291ebd769eb07f9d1dcebd4c24e08d0af1140b602946b9",
-      "3-behavior": "d3c8772b598efd0401d83c8737bea89e4ac7c83e6260ffcc857282e42eb02592",
+      "3-behavior": "ffb2480d457aeef552a7be6b2ba989b8c8a25d8dfbe6454567551bfb7e938a12",
       "4-out-of-scope": "190e32630f44129d8ba277e78999eb44964ab31321a560a7dd36f9b5f7ab2d24",
       "5-resolved-decisions": "da74437610182098c69dec95f2226972380b662c60d191aeffcd595dbf74a629",
       "6-open-for-the-owner": "f010b7b68f98dda37f5570122e7209d5f3de9fbfd36927f3c1ff1a3f681f0825",
@@ -87,6 +87,6 @@
     "summary": "Amends spec 172 for a delegated act. Its gate must see that the delegate does not decide on its own work, and nothing it is given says who wrote the change. The act's bundle now carries two records signed by the author's host, the acceptance and the attempt's session, and the gate compares the accepted content with the change in front of it. Of the three limits a policy can set, the gate checks the one on critical kinds from the same records. The daily cap and the one on the principal's own work are the cell's alone, and the gate's answer says so.\n",
     "title": "The gate learns who wrote a change from two records its author's host signed, checks a critical kind's judges itself, and says which limits only the cell checked"
   },
-  "shardHash": "c32739349912166b3e5b8ea7db32bdb5c1c89a6544efce8922d110c8a5c4f8ba",
+  "shardHash": "bb4e84384e8104cee9fea9c35a61a355ae4c7da0d70bfb3c4b53f6abde4f3f1f",
   "specVersion": "1.11.0"
 }
