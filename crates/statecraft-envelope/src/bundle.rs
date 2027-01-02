@@ -70,12 +70,14 @@ mod carriage;
 mod erasure;
 mod evidence;
 mod host_keys;
+mod late;
 
 pub use carriage::DELEGATION_VERIFIED;
 use erasure::{Erasure, Unreadable};
 pub use host_keys::{
     HOST_KEY_ENROLLED, HOST_KEY_REVOKED, HostAnchor, HostKeyFacts, HostReading, HostRecord,
 };
+use late::{Dated, Sources, Until};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -83,8 +85,8 @@ use serde::Deserialize;
 
 use crate::Error;
 use crate::admission::{
-    AdmissionInput, Assurance, CandidateTree, Decision, DelegatedCount, DelegatedEvidence,
-    Prescreen, evaluate_with, policy_eval_claim,
+    AdmissionInput, Assurance, CandidateTree, Count, Decision, DelegatedCount, DelegatedEvidence,
+    Prescreen, assess, evaluate_counting, policy_eval_claim,
 };
 use crate::attestation::{Attestation, AttestationId, Principal, PrincipalKind};
 use crate::delegation::{DelegationFact, DelegationGranted, DelegationRevoked, PLATFORM_SCOPE};
@@ -95,6 +97,7 @@ pub const POLICY_CHANGED: &str = "repository.policy-changed";
 use crate::entry::Entry;
 use crate::fact::{FactEnvelope, Tombstone, TombstoneScope, TombstoneSet};
 use crate::hash::{Cid, Codec, Hash};
+use crate::hlc::Hlc;
 use crate::issuer::{IssuerEligibility, VerifiedRootSet};
 use crate::value::Value;
 use crate::verdict::EvidenceVerdict;
@@ -460,6 +463,18 @@ pub fn verify_with(
     policy: Option<&AdmissionPolicy>,
     reading: HostReading<'_>,
 ) -> Verification {
+    verify_counting(bundle, pinned, scope, policy, reading, &assess)
+}
+
+/// [`verify_with`], each delegated decision counted by `count`.
+fn verify_counting(
+    bundle: &DecisionBundle,
+    pinned: &VerifiedRootSet,
+    scope: &str,
+    policy: Option<&AdmissionPolicy>,
+    reading: HostReading<'_>,
+    count: Count<'_>,
+) -> Verification {
     let mut out = Verification {
         pinned_root_set: pinned.digest,
         bundle_root_set: bundle.root_set,
@@ -483,7 +498,7 @@ pub fn verify_with(
         again: BTreeSet::new(),
         tombstoned: BTreeSet::new(),
     };
-    match walk(&mut reader, policy, reading) {
+    match walk(&mut reader, policy, reading, count) {
         Ok((decisions, erased, prescreen, admission, delegated, superseded, records, counts)) => {
             out.decisions = decisions;
             out.erased_decisions = erased;
@@ -590,6 +605,7 @@ type Walked = (
 
 /// A `repository.policy-changed` fact as recorded: the digests it names, in
 /// the hexadecimal text the platform writes (`from` may be `none`).
+#[derive(Clone)]
 struct PolicyChange {
     entry: usize,
     from: String,
@@ -597,7 +613,10 @@ struct PolicyChange {
 }
 
 /// What the entries commit to, once every one of them is read.
+#[derive(Clone)]
 struct Resolved {
+    /// Each entry's time, in the scope's order.
+    times: Vec<Hlc>,
     attestations: BTreeMap<Hash, Attestation>,
     /// The entry each attestation was issued at, to name it.
     entry_of: BTreeMap<Hash, usize>,
@@ -615,8 +634,9 @@ struct Resolved {
     /// section 3.5).
     tree: Option<CandidateTree>,
     names_base: bool,
-    /// An artifact's attestation is erased, or a fact that may have issued one.
-    erased_artifact: bool,
+    /// The entries whose artifact's attestation is erased, or whose fact is and
+    /// may have issued one.
+    erased_artifacts: Vec<usize>,
     /// The decisions named, in scope order.
     decisions: Vec<NamedDecision>,
     /// What the evaluator takes (spec 198): `decisions`, and each change
@@ -631,6 +651,25 @@ struct Resolved {
     /// A tombstone does not record the erased payload's kind, so any of them
     /// may have been a policy change.
     erased: Vec<usize>,
+}
+
+impl Resolved {
+    /// The time of the entry that first issued an attestation.
+    fn time_of(&self, id: &Hash) -> Option<Hlc> {
+        self.issued_at.get(id).map(|i| self.times[*i])
+    }
+
+    /// The same bundle with only the records `until` holds.
+    fn until(&self, until: Until) -> Resolved {
+        let mut out = self.clone();
+        out.attestations
+            .retain(|id, _| self.time_of(id).is_some_and(|at| until.holds(at)));
+        out.erased_artifacts.retain(|i| until.holds(self.times[*i]));
+        let held = |id: &Hash| out.attestations.contains_key(id);
+        out.decisions.retain(|d| held(&d.id));
+        out.evaluated.retain(|d| held(&d.id.0));
+        out
+    }
 }
 
 /// The objects, the entry chain, the tombstones, the attestations, the
@@ -715,7 +754,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     let mut via: Option<Via> = None;
     let mut tree = None;
     let mut names_base = false;
-    let mut erased_artifact = false;
+    let mut erased_artifacts = Vec::new();
     let mut policy_changes: Vec<PolicyChange> = Vec::new();
     // Only a tombstone whose target is an entry's own payload; one naming a
     // claim or an attestation is skipped as before.
@@ -742,7 +781,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             if i == 0 {
                 return Err("entry 0's revision.registered fact is tombstoned; the revision id cannot be checked".into());
             }
-            erased_artifact = true;
+            erased_artifacts.push(i);
             continue;
         };
         let fact = FactEnvelope::decode(payload)
@@ -818,7 +857,9 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
                 if subject == r.bundle.revision.0 && is_decision(predicate) {
                     return Err(left_out(i, predicate));
                 }
-                erased_artifact |= predicate == ARTIFACT;
+                if predicate == ARTIFACT {
+                    erased_artifacts.push(i);
+                }
             }
         }
     }
@@ -935,6 +976,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     evaluated.sort_by_key(|d: &Decision| issued_at[&d.id.0]);
     erased_decisions.sort_by_key(|id| issued_at[id]);
     Ok(Resolved {
+        times: entries.iter().map(|e| e.body.hlc).collect(),
         attestations,
         entry_of,
         issued_at,
@@ -945,7 +987,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         via,
         tree,
         names_base,
-        erased_artifact,
+        erased_artifacts,
         decisions,
         evaluated,
         erased_decisions,
@@ -1297,11 +1339,12 @@ fn delegated(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Vec<DelegatedEnt
 /// The verified `platform` run a bundle's `delegations` carries.
 struct PlatformRun {
     /// Every entry's payload.
-    payloads: BTreeSet<Cid>,
+    payloads: BTreeMap<Cid, Hlc>,
     /// The carried grants, by delegation.
     grants: BTreeMap<String, DelegationGranted>,
-    /// The delegations a carried fact revokes, whatever its time.
-    revoked: BTreeSet<String>,
+    /// The delegations a carried fact revokes, whatever its time, each with the
+    /// first fact that does.
+    revoked: BTreeMap<String, Dated>,
 }
 
 /// The entries of a carried run of the `platform` scope, once it verifies: it
@@ -1404,12 +1447,14 @@ fn delegation_facts(
             )),
         };
     };
-    let payloads: BTreeSet<Cid> = platform_run("", &d.entries, Some(pinned))?
-        .iter()
-        .map(|e| e.body.payload)
-        .collect();
+    // Each payload, at the first entry that records it.
+    let mut payloads: BTreeMap<Cid, Hlc> = BTreeMap::new();
+    for e in platform_run("", &d.entries, Some(pinned))? {
+        payloads.entry(e.body.payload).or_insert(e.body.hlc);
+    }
     let mut grants: BTreeMap<String, DelegationGranted> = BTreeMap::new();
     let mut revoked: BTreeMap<String, DelegationRevoked> = BTreeMap::new();
+    let mut first: BTreeMap<String, Dated> = BTreeMap::new();
     for (key, bytes) in &d.facts {
         let what = format!("platform fact {key}");
         let cid =
@@ -1417,11 +1462,11 @@ fn delegation_facts(
         if cid.codec != Codec::DagCbor || Hash::of(bytes) != cid.hash {
             return Err(format!("{what}: the bytes do not hash to the identifier"));
         }
-        if !payloads.contains(&cid) {
+        let Some(at) = payloads.get(&cid).copied() else {
             return Err(format!(
                 "{what} is not recorded by any entry of the platform run"
             ));
-        }
+        };
         let fact =
             FactEnvelope::decode(bytes).map_err(|e| format!("{what} does not decode: {e}"))?;
         let read = DelegationFact::read(&fact).map_err(|e| format!("{what}: {e}"))?;
@@ -1442,6 +1487,14 @@ fn delegation_facts(
                 grants.insert(g.id.clone(), g);
             }
             DelegationFact::Revoked(x) => {
+                let dated = Dated {
+                    at,
+                    digest: cid.hash,
+                    kind: fact.kind.clone(),
+                };
+                if first.get(&x.id).is_none_or(|d| at < d.at) {
+                    first.insert(x.id.clone(), dated);
+                }
                 revoked.insert(x.id.clone(), x);
             }
         }
@@ -1457,7 +1510,7 @@ fn delegation_facts(
     Ok(Some(PlatformRun {
         payloads,
         grants,
-        revoked: revoked.into_keys().collect(),
+        revoked: first,
     }))
 }
 
@@ -1559,44 +1612,51 @@ fn walk(
     r: &mut Reader<'_>,
     policy: Option<&AdmissionPolicy>,
     reading: HostReading<'_>,
+    count: Count<'_>,
 ) -> Result<Walked, String> {
     let counts = policy.is_some_and(AdmissionPolicy::counts_delegated);
     let mut resolved = resolve(r, counts)?;
     let mut entries = delegated(r, &resolved)?;
-    let mut evidence = DelegatedEvidence::default();
+    let mut run = None;
     if let Some(pinned) = r.pinned {
-        let run = delegation_facts(r, pinned, &mut entries)?;
+        run = delegation_facts(r, pinned, &mut entries)?;
         carriage::check(r, pinned, &resolved, run.as_ref(), counts)?;
-        if counts {
-            evidence = evidence::read(r, pinned, &resolved, run.as_ref())?;
-        }
     }
     let keys = host_keys::read(r.bundle, r.pinned)?;
-    // What judging reads adds nothing to the objects reported as tombstoned.
-    let tombstoned = r.tombstoned.clone();
-    let records = match r.pinned {
-        Some(pinned) => host_keys::judge(r, pinned, &resolved, keys.as_ref(), reading),
-        None => Vec::new(),
-    };
-    if counts {
-        let run = host_keys::run_records(r, &resolved, &records, reading);
-        if let Some(run) = run {
-            evidence::independence(&mut evidence, resolved.via.as_ref(), &run);
-        }
+    let sources = Sources { run, keys, reading };
+    let (mut evidence, records) = sources.evidence(r, &resolved, None)?;
+    if !counts {
+        evidence = DelegatedEvidence::default();
     }
-    r.tombstoned = tombstoned;
     let superseded = supersession(r, &resolved)?;
     let erased = std::mem::take(&mut resolved.erased_decisions);
     let erasure = Erasure::read(r, &resolved);
     erasure.mark(&mut resolved);
     let counted = match policy {
-        Some(policy) if counts => evidence::counts(policy, &resolved, r.bundle.revision, &evidence),
+        Some(policy) if counts => {
+            evidence::counts(policy, &resolved, r.bundle.revision, &evidence, count)
+        }
         _ => BTreeMap::new(),
     };
-    let (decisions, shown, admission) = admit(r, resolved, policy, &erasure, &evidence)?;
+    let (decisions, shown, admission) = {
+        let delegated = Delegated {
+            sources: &sources,
+            evidence: &evidence,
+            count,
+        };
+        admit(r, resolved, policy, &erasure, &delegated)?
+    };
     Ok((
         decisions, erased, shown, admission, entries, superseded, records, counted,
     ))
+}
+
+/// What delegated decisions are counted on, and by.
+struct Delegated<'a> {
+    sources: &'a Sources<'a>,
+    /// What `sources` gives for the whole bundle.
+    evidence: &'a DelegatedEvidence,
+    count: Count<'a>,
 }
 
 /// The pre-screen and the admission, re-evaluated under `policy`.
@@ -1605,7 +1665,7 @@ fn admit(
     resolved: Resolved,
     policy: Option<&AdmissionPolicy>,
     erasure: &Erasure,
-    evidence: &DelegatedEvidence,
+    delegated: &Delegated<'_>,
 ) -> Result<(Vec<NamedDecision>, Option<NamedPrescreen>, AdmissionCheck), String> {
     // The pre-screen (spec 054): read before the admission so it is listed
     // beside the decisions whether or not an admission was recorded.
@@ -1686,8 +1746,11 @@ fn admit(
     // The revision id is the hash of its `revision.registered` fact, checked
     // in `resolve`: it is the registration digest a decision binds to.
     let revision = r.bundle.revision;
-    let evaluated = |given: &Given, decisions: &[Decision]| {
-        evaluate_with(
+    let evaluate = |given: &Given,
+                    decisions: &[Decision],
+                    prescreen: &Prescreen,
+                    evidence: &DelegatedEvidence| {
+        evaluate_counting(
             policy,
             &AdmissionInput {
                 verdicts: &given.verdicts,
@@ -1698,7 +1761,11 @@ fn admit(
                 erased_evidence: &given.missing,
             },
             evidence,
+            delegated.count,
         )
+    };
+    let evaluated = |given: &Given, decisions: &[Decision]| {
+        evaluate(given, decisions, &prescreen, delegated.evidence)
     };
     let recorded = |a: &Admission| {
         let expected = policy_eval_claim(policy_digest, &[], a, None);
@@ -1723,7 +1790,24 @@ fn admit(
     } else {
         rules.extend(earlier_rules(r, &resolved, erasure, &rules[0])?);
         let late = erasure::erased_afterwards(r, &resolved);
-        match explained(&rules, &late, erasure, |g, d| recorded(&evaluated(g, d))) {
+        let mut why = explained(&rules, &late, erasure, |g, d| recorded(&evaluated(g, d)));
+        if why.is_none() && policy.counts_delegated() {
+            why = delegated.sources.explain(
+                r,
+                &resolved,
+                &rules[0],
+                &|r, resolved, given, evidence| {
+                    let prescreen = prescreen_of(r, &resolved.attestations)?;
+                    Ok(recorded(&evaluate(
+                        given,
+                        &given.decisions,
+                        &prescreen,
+                        evidence,
+                    )))
+                },
+            )?;
+        }
+        match why {
             Some(why) => AdmissionCheck::NotReproduced(why),
             None => AdmissionCheck::Diverged {
                 recorded: recorded_decision,

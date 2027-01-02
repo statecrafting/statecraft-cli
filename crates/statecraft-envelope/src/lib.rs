@@ -20,6 +20,11 @@
 
 #![forbid(unsafe_code)]
 
+// The fixtures of `tests/support` name this crate from outside, and its own
+// tests read some of them.
+#[cfg(test)]
+extern crate self as statecraft_envelope;
+
 pub mod absence;
 pub mod admission;
 pub mod attestation;

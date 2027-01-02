@@ -1,6 +1,7 @@
 //! A bundle with one delegated decision (specs 170, 184, 216 and 219), made
-//! from this crate's own constructors, with what else the host-key fixtures
-//! share with it. Every seed is a conspicuously public, test-only value.
+//! from this crate's own constructors. The envelope's own tests read it too,
+//! for what an admission is once such a decision counts. Every seed is a
+//! conspicuously public, test-only value.
 
 #![allow(dead_code)]
 
@@ -18,7 +19,7 @@ use statecraft_envelope::bundle::{
     HostKeyFacts, policy_digest,
 };
 use statecraft_envelope::cbor::{cid_of, encode};
-use statecraft_envelope::dimensions::{Admission, AdmissionPolicy, DecisionKind};
+use statecraft_envelope::dimensions::{Admission, AdmissionPolicy, DecisionKind, RefusalCode};
 use statecraft_envelope::entry::Entry;
 use statecraft_envelope::fact::{EraseReason, FactEnvelope, Tombstone, TombstoneScope};
 use statecraft_envelope::hash::{Cid, Codec, Hash, sha256_hex};
@@ -261,6 +262,31 @@ pub fn host_keys(p: &Platform, facts: &[FactEnvelope], act: Enrolment) -> HostKe
     }
 }
 
+/// The authoring host's key, enrolled by an act for the tenant of the bundle.
+/// The entry that records it stands at `at_ms`, and that of its revocation at
+/// `revoked`.
+fn by_act(at_ms: u64, revoked: Option<u64>) -> HostKeyFacts {
+    let e = Enrolling {
+        kind: "host.key-enrol",
+        tenant: TENANT,
+        host: AUTHOR,
+        key: AUTHOR,
+        start: 0,
+        end: 60_000,
+        assurance: "passkey",
+    };
+    let act = e.record();
+    let mut p = Platform::new(issuer());
+    p.append_at(&act.issued, 3);
+    let mut facts = vec![enrolled(&e, &act.attestation)];
+    p.append_at(&facts[0], at_ms);
+    if let Some(ms) = revoked {
+        facts.push(host_key_revoked(AUTHOR, AUTHOR, TENANT, 50_000));
+        p.append_at(&facts[1], ms);
+    }
+    host_keys(&p, &facts, act)
+}
+
 /// A version 3 policy that counts delegated decisions and asks for one
 /// approval.
 fn policy() -> AdmissionPolicy {
@@ -384,7 +410,9 @@ pub fn verdict(second: u32, word: &str, session: &str, acceptance: &str) -> Line
 }
 
 /// The owner's root set, which also enrols both hosts' keys.
-fn pinned() -> VerifiedRootSet {
+/// Every host enrolled by the root set, but for the authoring one where an act
+/// enrols its key.
+fn pinned(author: bool) -> VerifiedRootSet {
     let owner = owner();
     let enrolled = |host: &str| {
         let payload = HostPayload::Enrolment(HostEnrolment {
@@ -401,7 +429,11 @@ fn pinned() -> VerifiedRootSet {
     };
     RootSetV3 {
         base: root_set(&owner, &issuer()),
-        host_enrolments: vec![enrolled(AUTHOR), enrolled(OTHER)],
+        host_enrolments: if author {
+            vec![enrolled(AUTHOR), enrolled(OTHER)]
+        } else {
+            vec![enrolled(OTHER)]
+        },
         host_revocations: vec![],
         commit_key_enrolments: None,
         commit_key_revocations: None,
@@ -445,6 +477,19 @@ pub struct Setup {
     pub critical: bool,
     /// The run and attempt that decides, where it is not one of its own.
     pub decides: Option<(&'static str, &'static str)>,
+    /// The records that came in after the admission.
+    pub later: Vec<Line>,
+    /// The places in `records` whose bytes were erased before the next record
+    /// came in, and after the admission.
+    pub gone: Vec<usize>,
+    pub gone_later: Vec<usize>,
+    /// The grant was revoked after the admission.
+    pub revoked_later: bool,
+    /// The times of the entries that enrol the authoring host's key by an act
+    /// and revoke it, where the root set does not enrol it.
+    pub by_act: Option<(u64, Option<u64>)>,
+    /// The cell recorded that it refused for want of an approval.
+    pub refused: bool,
 }
 
 impl Default for Setup {
@@ -464,6 +509,12 @@ impl Default for Setup {
             erased: Erased::Nothing,
             critical: false,
             decides: None,
+            later: Vec::new(),
+            gone: Vec::new(),
+            gone_later: Vec::new(),
+            revoked_later: false,
+            by_act: None,
+            refused: false,
         }
     }
 }
@@ -641,9 +692,28 @@ fn put(r: &mut Repo, kept: &mut BTreeMap<String, Vec<u8>>, line: &Line) {
     kept.insert(raw(&bytes).to_string_key(), bytes);
 }
 
-/// The bundle `s` describes, and a recorded admission at its end.
+/// The cell erases the bytes of a record it took.
+fn erase(
+    r: &mut Repo,
+    kept: &mut BTreeMap<String, Vec<u8>>,
+    tombstones: &mut Vec<Vec<u8>>,
+    line: &Line,
+) {
+    let target = raw(&line.bytes());
+    kept.remove(&target.to_string_key());
+    let erasure = Tombstone {
+        target,
+        reason: EraseReason::Erasure,
+        scope: TombstoneScope::Object,
+    };
+    tombstones.push(erasure.to_fact().canonical_bytes());
+    r.append(&erasure.to_fact());
+}
+
+/// The bundle `s` describes, and a recorded admission at its end but for what
+/// came later.
 pub fn built(s: &Setup) -> Built {
-    let pinned = pinned();
+    let pinned = pinned(s.by_act.is_none());
     let mut policy = policy();
     if s.critical {
         policy.critical_decision_kinds = vec![DecisionKind::ReviewDecide];
@@ -679,8 +749,11 @@ pub fn built(s: &Setup) -> Built {
     }
     let mut kept = BTreeMap::new();
     let mut tombstones = Vec::new();
-    for line in &s.records {
+    for (i, line) in s.records.iter().enumerate() {
         put(&mut r, &mut kept, line);
+        if s.gone.contains(&i) {
+            erase(&mut r, &mut kept, &mut tombstones, line);
+        }
     }
     if s.erased != Erased::Nothing {
         // An artifact beside the run's own, of which something is erased.
@@ -708,15 +781,30 @@ pub fn built(s: &Setup) -> Built {
         Some(via(&own, None)),
     )
     .unwrap();
+    let answer = if s.refused {
+        Admission::refuse(vec![RefusalCode::ApprovalsInsufficient {
+            have: 0,
+            need: 1,
+        }])
+    } else {
+        Admission::Admit
+    };
     let admission = r.attest(
         "statecraft/policy-eval/v1",
-        policy_eval_claim(
-            policy_digest(&policy),
-            &[],
-            &Admission::Admit,
-            Some(&submitter),
-        ),
+        policy_eval_claim(policy_digest(&policy), &[], &answer, Some(&submitter)),
     );
+    for line in &s.later {
+        put(&mut r, &mut kept, line);
+    }
+    for i in &s.gone_later {
+        erase(&mut r, &mut kept, &mut tombstones, &s.records[*i]);
+    }
+    if s.revoked_later {
+        let fact = revoked(&id, "sam", "the key was lost");
+        p.append_at(&fact, 5_000);
+        p.facts
+            .insert(fact.cid().to_string_key(), fact.canonical_bytes());
+    }
     let mut b = r.bundle(
         pinned.digest,
         Some(admission),
@@ -725,6 +813,7 @@ pub fn built(s: &Setup) -> Built {
     );
     b.artifacts = Some(kept);
     b.tombstones = tombstones;
+    b.host_keys = s.by_act.map(|(at, revoked)| by_act(at, revoked));
     Built {
         bundle: b,
         pinned,

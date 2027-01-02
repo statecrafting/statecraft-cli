@@ -481,10 +481,26 @@ pub fn assess(
     count
 }
 
-/// How one delegated decision is counted: [`assess`], or in this module's
-/// tests [`conditions`].
-type Count =
-    fn(&AdmissionPolicy, &AdmissionInput<'_>, &DelegatedEvidence, &Decision) -> DelegatedCount;
+/// How one delegated decision is counted: [`assess`], or in this crate's own
+/// tests `conditions`.
+pub(crate) type Count<'a> = &'a dyn Fn(
+    &AdmissionPolicy,
+    &AdmissionInput<'_>,
+    &DelegatedEvidence,
+    &Decision,
+) -> DelegatedCount;
+
+/// Every condition [`assess`] requires but its hold, for the tests of what an
+/// admission is once a delegated decision counts.
+#[cfg(test)]
+pub(crate) fn unheld(
+    policy: &AdmissionPolicy,
+    input: &AdmissionInput<'_>,
+    evidence: &DelegatedEvidence,
+    decision: &Decision,
+) -> DelegatedCount {
+    conditions(policy, input, evidence, decision)
+}
 
 /// Every condition [`assess`] requires but its hold on the record of the root.
 /// Private, so nothing outside this module counts a decision by it.
@@ -1172,7 +1188,7 @@ fn checks(
     policy: &AdmissionPolicy,
     input: &AdmissionInput<'_>,
     evidence: &DelegatedEvidence,
-    count: Count,
+    count: Count<'_>,
 ) -> Vec<AdmissionCheck> {
     let mut checks = Vec::new();
     let mut add =
@@ -1333,8 +1349,9 @@ fn gate(
     policy: &AdmissionPolicy,
     input: &AdmissionInput<'_>,
     evidence: &DelegatedEvidence,
+    count: Count<'_>,
 ) -> Gate {
-    gate_of(checks(policy, input, evidence, assess))
+    gate_of(checks(policy, input, evidence, count))
 }
 
 /// The refusal a deny names. Every check here always decides and writes its
@@ -1371,7 +1388,18 @@ pub fn evaluate_with(
     input: &AdmissionInput<'_>,
     evidence: &DelegatedEvidence,
 ) -> Admission {
-    let evaluation = gate(policy, input, evidence).evaluate_exhaustive(&ActionContext::new(ACTION));
+    evaluate_counting(policy, input, evidence, &assess)
+}
+
+/// [`evaluate_with`], each delegated decision counted by `count`.
+pub(crate) fn evaluate_counting(
+    policy: &AdmissionPolicy,
+    input: &AdmissionInput<'_>,
+    evidence: &DelegatedEvidence,
+    count: Count<'_>,
+) -> Admission {
+    let evaluation =
+        gate(policy, input, evidence, count).evaluate_exhaustive(&ActionContext::new(ACTION));
     if evaluation.denials.is_empty() {
         Admission::Admit
     } else {
@@ -1443,7 +1471,7 @@ pub fn evaluate_traced_with(
     let admission = evaluate_with(policy, input, evidence);
     let ctx = ActionContext::new(ACTION);
     let refused = !admission.is_admit();
-    let checks = checks(policy, input, evidence, assess)
+    let checks = checks(policy, input, evidence, &assess)
         .iter()
         .map(|check| CheckResult {
             id: check.id.clone(),
@@ -1688,7 +1716,7 @@ mod tests {
         }
 
         /// The refusals under `count`.
-        fn refusals(&self, count: Count) -> Vec<RefusalCode> {
+        fn refusals(&self, count: Count<'_>) -> Vec<RefusalCode> {
             let input = AdmissionInput {
                 erased_evidence: &[],
                 verdicts: &[],
@@ -1706,7 +1734,7 @@ mod tests {
         /// How many approvals count, distinct ones where the policy says so.
         fn have(mut self) -> u32 {
             self.policy.min_approvals = 9;
-            match self.refusals(conditions).last() {
+            match self.refusals(&conditions).last() {
                 Some(RefusalCode::ApprovalsInsufficient { have, .. }) => *have,
                 other => panic!("{other:?}"),
             }
@@ -1821,21 +1849,21 @@ mod tests {
     #[test]
     fn latest_decision_cancels_an_approval_for_every_check() {
         let mut c = Counting::new().own("sam").own("rae");
-        assert_eq!(c.refusals(conditions), [RefusalCode::ApproverIsSubmitter]);
+        assert_eq!(c.refusals(&conditions), [RefusalCode::ApproverIsSubmitter]);
         let mut change = Decision::new(AttestationId(Hash::of(b"change")), false, human("sam"));
         c.decisions.push(change.clone());
-        assert_eq!(c.refusals(conditions), []);
+        assert_eq!(c.refusals(&conditions), []);
         // Under version 1 as well, for a decision with no act.
         c.policy = AdmissionPolicy {
             min_approvals: 1,
             ..AdmissionPolicy::default()
         };
-        assert_eq!(c.refusals(conditions), []);
+        assert_eq!(c.refusals(&conditions), []);
         change.id = AttestationId(Hash::of(b"another"));
         change.reviewer = human("rae");
         c.decisions.push(change);
         assert_eq!(
-            c.refusals(conditions),
+            c.refusals(&conditions),
             [RefusalCode::ApprovalsInsufficient { have: 0, need: 1 }]
         );
     }
@@ -1863,9 +1891,9 @@ mod tests {
     #[test]
     fn a_delegated_decision_a_third_person_granted_counts_only_without_the_hold() {
         let c = Counting::new().delegated("bot", "rae");
-        assert_eq!(c.refusals(conditions), []);
+        assert_eq!(c.refusals(&conditions), []);
         assert_eq!(
-            c.refusals(assess),
+            c.refusals(&assess),
             [RefusalCode::ApprovalsInsufficient { have: 0, need: 1 }]
         );
     }
@@ -1878,7 +1906,7 @@ mod tests {
             let mut c = Counting::new().delegated("bot", "sam");
             c.policy.delegator_may_approve = delegator_may_approve;
             assert_eq!(
-                c.refusals(conditions),
+                c.refusals(&conditions),
                 [
                     RefusalCode::ApproverIsSubmitter,
                     RefusalCode::ApprovalsInsufficient { have: 0, need: 1 }
@@ -1890,7 +1918,7 @@ mod tests {
                 Some(via("authoring")),
             )
             .unwrap();
-            assert_eq!(c.refusals(conditions).len(), 2);
+            assert_eq!(c.refusals(&conditions).len(), 2);
         }
     }
 
@@ -1941,7 +1969,7 @@ mod tests {
             registration: Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         };
-        let gate = gate(&policy, &input, &DelegatedEvidence::default());
+        let gate = gate(&policy, &input, &DelegatedEvidence::default(), &assess);
         assert_eq!(gate.mode(), Mode::Closed);
         let mut registered = gate.check_ids();
         assert_eq!(
@@ -1983,6 +2011,7 @@ mod tests {
             &AdmissionPolicy::permissive(),
             &input,
             &DelegatedEvidence::default(),
+            &assess,
         );
         assert_eq!(
             without.check_ids(),
@@ -1992,7 +2021,7 @@ mod tests {
             refuse_on_prescreen_findings: true,
             ..AdmissionPolicy::permissive()
         };
-        let with = gate(&opting, &input, &DelegatedEvidence::default());
+        let with = gate(&opting, &input, &DelegatedEvidence::default(), &assess);
         assert_eq!(
             with.check_ids(),
             ["approver-is-submitter", "approval-count", "prescreen"]

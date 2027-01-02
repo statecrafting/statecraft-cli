@@ -15,8 +15,9 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use super::carriage::{FILE_BYTES, keyed};
-use super::erasure::{KEPT, TYPE, reference};
+use super::erasure::{KEPT, TYPE, point, reference};
 use super::evidence::git_object;
+use super::late::{Dated, Until};
 use super::{ARTIFACT, Reader, Resolved, parse_object_key, platform_run, text};
 use crate::admission::{Assurance, CandidateTree, RecordSigner};
 use crate::attestation::Attestation;
@@ -109,9 +110,9 @@ pub struct HostRecord {
 
 /// A `host.key-enrolled` fact, as recorded.
 struct Enrolled {
-    fact: Hash,
-    /// The first entry that records it.
+    /// The first entry that records it, and by its time.
     entry: usize,
+    recorded: Dated,
     tenant: String,
     host: String,
     key: PublicKey,
@@ -126,8 +127,8 @@ struct Revoked {
     tenant: String,
     key: KeyId,
     since: Hlc,
-    /// The time of the first entry that records it.
-    recorded: Hlc,
+    /// The first entry that records it, by its time.
+    recorded: Dated,
 }
 
 /// A carried act record that is whole.
@@ -195,15 +196,20 @@ pub(super) fn read(
         let fact =
             FactEnvelope::decode(bytes).map_err(|e| format!("{what} does not decode: {e}"))?;
         let m = &fact.body;
+        let dated = || Dated {
+            at: run[at].body.hlc,
+            digest: cid.hash,
+            kind: fact.kind.clone(),
+        };
         let of = match (fact.kind.as_str(), fact.v) {
             (HOST_KEY_ENROLLED, 1) => {
-                let e = enrolment(cid.hash, at, m).map_err(|e| format!("{what}: {e}"))?;
+                let e = enrolment(at, dated(), m).map_err(|e| format!("{what}: {e}"))?;
                 let of = e.tenant.clone();
                 enrolled.push(e);
                 of
             }
             (HOST_KEY_REVOKED, 1) => {
-                let r = revocation(run[at].body.hlc, m).map_err(|e| format!("{what}: {e}"))?;
+                let r = revocation(dated(), m).map_err(|e| format!("{what}: {e}"))?;
                 let of = r.tenant.clone();
                 revoked.push(r);
                 of
@@ -237,15 +243,19 @@ pub(super) fn read(
     }))
 }
 
-fn enrolment(fact: Hash, entry: usize, m: &BTreeMap<String, Value>) -> Result<Enrolled, String> {
+fn enrolment(
+    entry: usize,
+    recorded: Dated,
+    m: &BTreeMap<String, Value>,
+) -> Result<Enrolled, String> {
     let key = PublicKey::from_hex(named(m, "publicKey")?)
         .map_err(|_| "publicKey is not a public key".to_string())?;
     if hash(m, "keyId")? != key.id().0 {
         return Err("keyId is not derived from publicKey".into());
     }
     Ok(Enrolled {
-        fact,
         entry,
+        recorded,
         tenant: named(m, "tenantId")?.to_string(),
         host: named(m, "hostId")?.to_string(),
         key,
@@ -255,7 +265,7 @@ fn enrolment(fact: Hash, entry: usize, m: &BTreeMap<String, Value>) -> Result<En
     })
 }
 
-fn revocation(recorded: Hlc, m: &BTreeMap<String, Value>) -> Result<Revoked, String> {
+fn revocation(recorded: Dated, m: &BTreeMap<String, Value>) -> Result<Revoked, String> {
     named(m, "hostId")?;
     hash(m, "act")?;
     Ok(Revoked {
@@ -304,7 +314,10 @@ fn acts(
     let mut unnamed: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for e in enrolled {
-        let what = format!("host_keys.acts: the act of enrolment {}", e.fact.to_hex());
+        let what = format!(
+            "host_keys.acts: the act of enrolment {}",
+            e.recorded.digest.to_hex()
+        );
         // Whether the part is carried. One that is not must be named by a
         // tombstone, and one that is must not.
         let mut part = |cid: Cid, name: &str| match (acts.contains_key(&cid), tombstones.get(&cid))
@@ -422,14 +435,26 @@ fn names(pinned: &VerifiedRootSet, key: &PublicKey) -> bool {
 }
 
 impl HostKeys {
-    /// The key's enrolment by act, when it counts for `tenant` (section 3.3).
+    /// Every fact of the member, by its time.
+    pub(super) fn dated(&self) -> impl Iterator<Item = &Dated> {
+        let enrolled = self.enrolled.iter().map(|(e, _)| &e.recorded);
+        enrolled.chain(self.revoked.iter().map(|r| &r.recorded))
+    }
+
+    /// The key's enrolment by act, when it counts for `tenant` (section 3.3),
+    /// by the facts `until` holds.
     fn counting(
         &self,
         key: &PublicKey,
         tenant: Option<&str>,
         pinned: &VerifiedRootSet,
+        until: Option<Until>,
     ) -> Option<Counting<'_>> {
+        let held = |d: &Dated| until.is_none_or(|u| u.holds(d.at));
         let (e, record) = self.enrolled.iter().find(|(e, _)| e.key == *key)?;
+        if !held(&e.recorded) {
+            return None;
+        }
         let record = record.as_ref()?;
         if tenant != Some(e.tenant.as_str()) || names(pinned, key) {
             return None;
@@ -447,14 +472,17 @@ impl HostKeys {
         if !same || !matches!(checked.assurance, Assurance::Passkey | Assurance::Idp) {
             return None;
         }
-        let of = || self.revoked.iter().filter(|r| r.key == e.key.id());
+        let of = || {
+            let mut of_key = self.revoked.iter().filter(|r| r.key == e.key.id());
+            std::iter::from_fn(move || of_key.find(|r| held(&r.recorded)))
+        };
         Some(Counting {
             enrolled: e,
             assurance: checked.assurance,
             revoked: of()
                 .map(|r| r.since)
                 .min()
-                .zip(of().map(|r| r.recorded).min()),
+                .zip(of().map(|r| r.recorded.at).min()),
         })
     }
 }
@@ -526,6 +554,8 @@ struct Artifact {
     kind: String,
     /// Its kept bytes.
     bytes: Bytes,
+    /// What its kept bytes are found by, where that is still stated.
+    cid: Option<Cid>,
     /// The tree of the revision the cell recorded it for.
     tree: Option<CandidateTree>,
 }
@@ -593,6 +623,7 @@ fn artifacts(
             received: a.body.at,
             kind: kind.to_string(),
             bytes,
+            cid,
             tree: stated
                 .as_ref()
                 .and_then(|m| m.get("subject")?.as_map())
@@ -622,6 +653,9 @@ pub(super) struct RunRecord {
     /// The tree of the revision it was submitted for, by the cell's word (spec
     /// 219 section 3.2); `None` when that is not stated.
     pub submitted: Option<CandidateTree>,
+    /// The digest of its bytes, where they were first erased after the
+    /// admission's entry (spec 219 section 3.4).
+    pub erased_since: Option<Hash>,
 }
 
 /// The run records of the bundle, each with the judgement `judged` holds, or
@@ -633,13 +667,19 @@ pub(super) fn run_records(
     reading: HostReading<'_>,
 ) -> Option<Vec<RunRecord>> {
     let (carried, untyped) = artifacts(r, resolved, reading.kept);
-    if untyped || resolved.erased_artifact {
+    if untyped || !resolved.erased_artifacts.is_empty() {
         return None;
     }
+    let point = point(r, resolved);
+    let since = |cid: &Cid| resolved.erased_at.get(cid).is_some_and(|at| *at > point);
     let records = carried
         .into_iter()
         .filter(|a| a.kind == RUN_RECORD)
         .map(|a| RunRecord {
+            erased_since: a
+                .cid
+                .filter(|cid| matches!(a.bytes, Bytes::Erased) && since(cid))
+                .map(|cid| cid.hash),
             bytes: match a.bytes {
                 Bytes::Carried(b) => Some(b),
                 Bytes::Erased | Bytes::NotCarried => None,
@@ -668,13 +708,15 @@ fn signer(j: &HostRecord) -> RecordSigner {
     }
 }
 
-/// Judge every host record of the bundle (sections 3.4 to 3.6).
+/// Judge every host record of `resolved` (sections 3.4 to 3.6), by the facts of
+/// its keys that `until` holds.
 pub(super) fn judge(
     r: &mut Reader<'_>,
     pinned: &VerifiedRootSet,
     resolved: &Resolved,
     keys: Option<&HostKeys>,
     reading: HostReading<'_>,
+    until: Option<Until>,
 ) -> Vec<HostRecord> {
     let (all, _) = artifacts(r, resolved, reading.kept);
     let (lines, records): (Vec<_>, Vec<_>) = all
@@ -751,10 +793,12 @@ pub(super) fn judge(
                 let key = &line.public_key;
                 if pinned.hosts.contains_key(&key.id()) {
                     out.anchor = Some(HostAnchor::RootSet(pinned.digest));
-                } else if let Some(c) = keys.and_then(|k| k.counting(key, reading.tenant, pinned)) {
+                } else if let Some(c) =
+                    keys.and_then(|k| k.counting(key, reading.tenant, pinned, until))
+                {
                     (out.issuer_trust, out.reason) = c.trust(&line.host_id, at, a.received);
                     out.anchor = Some(HostAnchor::TenantAct {
-                        fact: c.enrolled.fact,
+                        fact: c.enrolled.recorded.digest,
                         assurance: c.assurance,
                     });
                     out.for_delegate = Some(c.for_delegate(&line.host_id, at, a.received));

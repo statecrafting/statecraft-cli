@@ -152,7 +152,7 @@ fn kept_of(bytes: &[u8]) -> Vec<Cid> {
 
 /// The entry that issued the admission the bundle names, or the end of the
 /// entries (section 3.1).
-fn point(r: &Reader<'_>, resolved: &Resolved) -> usize {
+pub(super) fn point(r: &Reader<'_>, resolved: &Resolved) -> usize {
     r.bundle
         .admission
         .and_then(|id| resolved.issued_at.get(&id).copied())
