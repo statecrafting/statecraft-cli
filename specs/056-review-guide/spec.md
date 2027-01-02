@@ -141,6 +141,10 @@ a target's edit to it needs the owner exception, as a re-render does. No
 template body changed, so revision 22 is reconstructed in the tests without a
 fixture copy.
 
+**2027-01-01: this repository's guide yields to the list of required acts.** With setup
+profile revision 55 the review is told which owner acts the gate requires (spec 215).
+`REVIEW.md` no longer calls the absence of an act on that list a finding.
+
 ## Verification
 
 Ratified by the owner on 2026-10-31. Acceptance is run through

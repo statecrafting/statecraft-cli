@@ -40,9 +40,11 @@ A change to behaviour is a change to a spec first. Check that:
   `Statecraft-Spec` line names to `complete`, in a commit of its own that
   changes that spec's `implementation` line and `.statecraft/derived/` and
   nothing else, and says so on a `Statecraft-Completion: delivery` line
-  (spec 085). That is the owner's act and is not a finding. A move to
-  `complete` in any other shape still is, and no committed value moves a
-  spec to `approved`.
+  (spec 085). That is the owner's act and is not a finding. No committed value
+  moves a spec to `approved`. Any other move to `complete`, and every move to
+  `approved`, waits for the owner's signed act at the gate: where the input
+  lists it under REQUIRED OWNER ACTS, its absence is not a finding (spec 215),
+  and where it is not listed there, it is.
 
 The evidence is the frontmatter diff beside the code diff, and the
 regenerated `.statecraft/derived/` shards committed in the same change.
