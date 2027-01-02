@@ -1,0 +1,15 @@
+{
+  "mapping": {
+    "amends": [
+      "172-signed-act-verification"
+    ],
+    "dependsOn": [
+      "172-signed-act-verification"
+    ],
+    "implementingPaths": [],
+    "specId": "223-what-a-delegated-acts-checkpoint-shows",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "0bc5f2b84c6d2280359d1e714f434b6f8d546a298a436ee4bb3e21c4c57c9060"
+}

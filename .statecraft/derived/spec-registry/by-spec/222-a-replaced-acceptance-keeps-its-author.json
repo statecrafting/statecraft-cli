@@ -1,0 +1,111 @@
+{
+  "record": {
+    "amends": [
+      "179-delegation-chain-root",
+      "204-host-key-enrolled-by-act",
+      "218-who-wrote-a-delegated-change",
+      "219-every-author-and-every-finding"
+    ],
+    "created": "2027-01-02",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "082-judges-and-decision",
+      "170-admission-policy-v3",
+      "179-delegation-chain-root",
+      "204-host-key-enrolled-by-act",
+      "218-who-wrote-a-delegated-change",
+      "219-every-author-and-every-finding"
+    ],
+    "id": "222-a-replaced-acceptance-keeps-its-author",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-every-acceptance-of-the-content",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Every attempt with an acceptance of the candidate's tree, format included, is an author of it, whatever the acceptance's word and whether it is in force or a later one replaced it; an attempt whose acceptance in force names no tree is one where that was submitted for a revision of the candidate's tree; R-1 of spec 219 is read with these authors."
+      },
+      {
+        "anchor": "3-2-whose-attempt-and-which-acceptance-is-in-force",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "An attempt is one host's: records with the same run and attempt that another host signed are another attempt's, in the reader and in the gate of spec 218; an attempt's acceptance in force is the one with the highest number in its id among those that its host alone signed, and only such a one replaces another; where section 3.2 leaves open which is last, none is in force and none is replaced; the deciding attempt is compared with the authors by run and attempt alone, whatever host either names."
+      },
+      {
+        "anchor": "3-3-what-a-replaced-acceptance-does-not-do",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A replaced acceptance makes an author and nothing else: no decision rests on it, and no judge record counts for a decision by naming it."
+      },
+      {
+        "anchor": "3-4-a-record-that-is-lost",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A run record that is erased or does not read leaves every delegated decision of the bundle uncounted as spec 219 section 3.3 has it, except one that what is left shows to be an `attempt-session` record and does not show to be an author's."
+      },
+      {
+        "anchor": "3-2-whose-attempt-and-which-acceptance-is-in-force",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "As evidence for a delegated decision, a record's signer is the one host whose qualifying keys signed it, asked of every signature line and not of the best one alone; where the qualifying keys of two hosts signed it, it is signed by nobody, whichever line stands first, and such an acceptance is not passed over beside a signed one with the same run and attempt; for an attempt that either host has with its run and attempt it replaces none, and none is in force unless its number is lower than that of the attempt's last one."
+      },
+      {
+        "anchor": "3-5-before-any-delegated-decision-counts",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "The hold of spec 179 section 3.2 stands until R-1 to R-5 are built: no build counts a delegated decision before, whatever else that section asks for is there."
+      },
+      {
+        "anchor": "3-7-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/bundle/evidence.rs",
+          "crates/statecraft-envelope/tests/decision_bundle.rs",
+          "crates/statecraft-envelope/tests/delegated_act.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.7's table gives the result that row names, over bundles made with throwaway keys."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "c3772f814fcd824be0fdee25a86e902e48edb2a792566fd6d7191bc72becde0a",
+      "2-territory": "ef3cdefc5eb94fa7b323242ff07a9ffe35b95b5ec68e681c1eded7c846021ce3",
+      "222-a-replaced-acceptance-keeps-its-author": "afdfc44b6b73dd96b75d464aab9b8cc478f704fd14237710ae209dd411d9b8d8",
+      "3-1-every-acceptance-of-the-content": "3c46e2cf30405c3dcafe280a2f16fc1ee12de8e5e239a01f6712b8bf889f5d34",
+      "3-2-whose-attempt-and-which-acceptance-is-in-force": "8af1e6822857ea370e9677ab00028139f84bb4a1fab24fbe85d072912ae273d8",
+      "3-3-what-a-replaced-acceptance-does-not-do": "16cb03855d183da14a7635295cec8714740890e67e948ea36f48af9ba5235d4f",
+      "3-4-a-record-that-is-lost": "0198c05669e42e94ce8595359fbb21ef8b061593d00406e85c7eacb3c1cb75fa",
+      "3-5-before-any-delegated-decision-counts": "bced35940e5e81e11cd3e71a2fd640dbbf6eb433ebf1370c41ee9510f1826d47",
+      "3-6-what-does-not-change": "596e0c84314b369f0d4b8254cfad4d81613c39abecb7fa378f4bcc01ca338feb",
+      "3-7-scenarios": "7af809ea8fd002662b63ac06c46fb287d5ac92ff047c3b1bbbae2bae52635c2f",
+      "3-behavior": "b07fc499c361fdb6ea63bfb4b3e2a3aad1b360028398cb19e18788114e264110",
+      "4-out-of-scope": "3adfeb2f5090f67da7e6fa9470f8f5a758fdbdb657277b8f7c5dc319cc4a0eca",
+      "5-resolved-decisions": "e02bc9771500cf16215de815805fee59b43fac888bb4e2af6274e09e4ef59ca4",
+      "6-open-for-the-owner": "c3a6c686720b0e258ab32a9f2ed7606be30c2849d92fb5bc4164e153c95a3784",
+      "verification": "3d6163593ced8b6aa17a719a7383397e4d58acfbac1aae8e65e2f01b958e21a7"
+    },
+    "sectionHeadings": [
+      "222: A replaced acceptance keeps its author",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Every acceptance of the content",
+      "3.2 Whose attempt, and which acceptance is in force",
+      "3.3 What a replaced acceptance does not do",
+      "3.4 A record that is lost",
+      "3.5 Before any delegated decision counts",
+      "3.6 What does not change",
+      "3.7 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/222-a-replaced-acceptance-keeps-its-author/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 219 section 3.1, which takes an attempt's last acceptance as the one that says what it wrote. Every acceptance of the candidate's tree now makes its attempt an author, in force or replaced. An attempt is one host's, and only the same host's later acceptance replaces one. A lost `attempt-session` record that nothing shows to be an author's no longer leaves a decision uncounted. A record signed by the keys of two hosts is nobody's, which amends spec 204 section 3.5. Spec 218 reads attempts the same way. Amends spec 179 section 3.2: no delegated decision counts before this is built.\n",
+    "title": "An attempt stays an author of every content it has an acceptance of, also after a later acceptance replaced that one"
+  },
+  "shardHash": "c92bf3f8e109ac00ff65db31ea6027ca03c1d62dbeb3445b78e78a611834a983",
+  "specVersion": "1.11.0"
+}
