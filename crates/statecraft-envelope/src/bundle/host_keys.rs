@@ -672,6 +672,8 @@ pub(super) struct RunRecord {
     /// The host whose enrolled key signed it (spec 170 section 3.4 rule 4,
     /// spec 204 section 3.5), or why none did.
     pub signer: RecordSigner,
+    /// Every host whose enrolled key signed it (spec 222 section 3.2).
+    pub hosts: Vec<String>,
     /// The tree of the revision it was submitted for, by the cell's word (spec
     /// 219 section 3.2); `None` when that is not stated.
     pub submitted: Option<CandidateTree>,
@@ -700,7 +702,8 @@ pub(super) fn run_records(
     let records = carried
         .into_iter()
         .filter(|a| a.kind == RUN_RECORD)
-        .map(|a| RunRecord {
+        .map(|a| (judged.iter().find(|j| j.record.attestation == a.id), a))
+        .map(|(judged, a)| RunRecord {
             lost_session: a.session.filter(|_| !matches!(a.bytes, Bytes::Carried(_))),
             erased_since: a
                 .cid
@@ -710,13 +713,11 @@ pub(super) fn run_records(
                 Bytes::Carried(b) => Some(b),
                 Bytes::Erased | Bytes::NotCarried => None,
             },
-            signer: judged
-                .iter()
-                .find(|j| j.record.attestation == a.id)
-                .map_or_else(
-                    || RecordSigner::Unqualified("not-judged".into()),
-                    |j| j.signer.clone(),
-                ),
+            signer: judged.map_or_else(
+                || RecordSigner::Unqualified("not-judged".into()),
+                |j| j.signer.clone(),
+            ),
+            hosts: judged.map(|j| j.hosts.clone()).unwrap_or_default(),
             submitted: a.tree,
         })
         .collect();
@@ -724,7 +725,7 @@ pub(super) fn run_records(
 }
 
 /// What a record signed by the qualifying keys of two hosts says of its signer.
-pub(super) const TWO_HOSTS: &str = "signed-by-two-hosts";
+const TWO_HOSTS: &str = "signed-by-two-hosts";
 
 /// A host record as judged, and who signed it as evidence for a delegated
 /// decision. The first is its best line's answer. The second is asked of every
@@ -732,20 +733,30 @@ pub(super) const TWO_HOSTS: &str = "signed-by-two-hosts";
 pub(super) struct Judged {
     pub record: HostRecord,
     signer: RecordSigner,
+    hosts: Vec<String>,
 }
 
 impl Judged {
     fn new(record: HostRecord, lines: &[HostRecord]) -> Judged {
-        let mut hosts = lines
+        let mut hosts: Vec<String> = lines
             .iter()
-            .map(signer)
-            .filter(|s| matches!(s, RecordSigner::Host(_)));
-        let signer = match hosts.next() {
-            None => signer(&record),
-            Some(one) if hosts.all(|other| other == one) => one,
-            Some(_) => RecordSigner::Unqualified(TWO_HOSTS.into()),
+            .filter_map(|line| match signer(line) {
+                RecordSigner::Host(host) => Some(host),
+                _ => None,
+            })
+            .collect();
+        hosts.sort();
+        hosts.dedup();
+        let signer = match hosts.as_slice() {
+            [] => signer(&record),
+            [one] => RecordSigner::Host(one.clone()),
+            _ => RecordSigner::Unqualified(TWO_HOSTS.into()),
         };
-        Judged { record, signer }
+        Judged {
+            record,
+            signer,
+            hosts,
+        }
     }
 }
 
@@ -971,15 +982,22 @@ mod tests {
         let weak = "enrolment-not-by-passkey";
         let host = |h: &str| RecordSigner::Host(h.into());
         let none = |w: &str| RecordSigner::Unqualified(w.into());
-        for (a, b, expected) in [
-            (line("a", "counts"), line("b", weak), host("a")),
-            (line("a", "counts"), line("a", "counts"), host("a")),
-            (line("a", "counts"), line("b", "counts"), none(TWO_HOSTS)),
-            (line("a", weak), line("b", weak), none(weak)),
+        let (one, two, no): (&[&str], &[&str], &[&str]) = (&["a"], &["a", "b"], &[]);
+        for (a, b, expected, hosts) in [
+            (line("a", "counts"), line("b", weak), host("a"), one),
+            (line("a", "counts"), line("a", "counts"), host("a"), one),
+            (
+                line("a", "counts"),
+                line("b", "counts"),
+                none(TWO_HOSTS),
+                two,
+            ),
+            (line("a", weak), line("b", weak), none(weak), no),
         ] {
             for lines in [[a.clone(), b.clone()], [b, a]] {
                 let judged = Judged::new(lines[0].clone(), &lines);
                 assert_eq!(judged.signer, expected, "{lines:?}");
+                assert_eq!(judged.hosts, hosts, "{lines:?}");
             }
         }
     }

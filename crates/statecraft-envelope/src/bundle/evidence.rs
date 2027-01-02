@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use super::carriage::{ChainClaim, chain_records};
-use super::host_keys::{RunRecord, TWO_HOSTS};
+use super::host_keys::RunRecord;
 use super::late::Until;
 use super::{PlatformRun, Reader, Resolved};
 use crate::admission::{
@@ -227,6 +227,9 @@ pub(crate) struct Line {
     pub(crate) digest: Hash,
     detail: serde_json::Value,
     pub(crate) signer: RecordSigner,
+    /// Every host whose signature on it counts. One that two hosts signed is
+    /// nobody's (spec 222 section 3.2).
+    hosts: Vec<String>,
     /// The tree of the revision it was submitted for, by the cell's word.
     submitted: Option<CandidateTree>,
 }
@@ -236,10 +239,14 @@ impl Line {
     /// `Err` for one that does not read.
     fn read(record: &RunRecord) -> Result<Option<Line>, ()> {
         let bytes = record.bytes.as_deref().ok_or(())?;
-        Line::of_bytes(bytes, record.signer.clone(), record.submitted.clone())
+        let line = Line::of_bytes(bytes, record.signer.clone(), record.submitted.clone())?;
+        Ok(line.map(|line| Line {
+            hosts: record.hosts.clone(),
+            ..line
+        }))
     }
 
-    /// The same from a record's bytes, and who signed it.
+    /// The same from a record's bytes, and who alone signed it.
     pub(crate) fn of_bytes(
         bytes: &[u8],
         signer: RecordSigner,
@@ -263,6 +270,10 @@ impl Line {
             subject: text("subject")?.to_string(),
             digest: Hash::from_hex(&digest).map_err(|_| ())?,
             detail: payload.get("detail").cloned().unwrap_or_default(),
+            hosts: match &signer {
+                RecordSigner::Host(host) => vec![host.clone()],
+                _ => Vec::new(),
+            },
             signer,
             submitted,
         }))
@@ -282,7 +293,7 @@ impl Line {
 
     /// Whether keys of two hosts signed it, so that it is nobody's.
     fn by_two_hosts(&self) -> bool {
-        matches!(&self.signer, RecordSigner::Unqualified(why) if why == TWO_HOSTS)
+        self.hosts.len() > 1
     }
 
     /// The attempt whose record it is.
@@ -292,6 +303,14 @@ impl Line {
 
     fn of(&self, run: &str, attempt: &str) -> bool {
         self.run == run && self.attempt == attempt
+    }
+
+    /// Whether it is an acceptance that `attempt`'s host signed, alone or with
+    /// another.
+    fn accepts_for(&self, (run, attempt, host): Attempt<'_>) -> bool {
+        self.subject == ACCEPTANCE
+            && self.of(run, attempt)
+            && host.is_some_and(|host| self.hosts.iter().any(|h| h == host))
     }
 
     /// The number a run gave its acceptance, in the order of its record.
@@ -392,32 +411,31 @@ pub(crate) fn authors(
         .collect()
 }
 
-/// Whether a later acceptance of its own host's attempt stands in place of `a`.
-/// Two that share the highest number replace each other by nothing.
+/// Whether a later acceptance that its host alone signed stands in place of `a`.
+/// Two that share the highest number replace each other by nothing. While one
+/// that its host signed, alone or with another, has no number, nothing says
+/// which is last, and none is replaced (spec 222 section 3.2).
 fn replaced(a: &Line, lines: &[Line]) -> bool {
-    let own = || {
-        lines
-            .iter()
-            .filter(|l| l.subject == ACCEPTANCE && l.attempt() == a.attempt())
-    };
-    a.number().is_some()
-        && own().all(|l| l.number().is_some())
-        && own().any(|l| l.number() > a.number())
+    let attempt = a.attempt();
+    let signed = || lines.iter().filter(|l| l.accepts_for(attempt));
+    signed().all(|l| l.number().is_some())
+        && signed().any(|l| !l.by_two_hosts() && l.number() > a.number())
 }
 
-/// The acceptance in force of `attempt`: the last one its host signed (spec 082
-/// section 3.5). The number in its id says which is last, and nothing else does
-/// (spec 222 section 3.2). None is where two share that number and differ.
+/// The acceptance in force of `attempt`: the last one its host alone signed (spec
+/// 082 section 3.5). The number in its id says which is last, and nothing else
+/// does (spec 222 section 3.2). None is in force where two share that number and
+/// differ, where one has no number, and where one that a second host signed too
+/// has a number that is not lower.
 pub(crate) fn in_force<'a>(lines: &'a [Line], attempt: Attempt<'_>) -> Option<&'a Line> {
-    attempt.2?;
-    let own: Vec<&Line> = lines
+    let signed: Vec<&Line> = lines.iter().filter(|l| l.accepts_for(attempt)).collect();
+    let last = *signed
         .iter()
-        .filter(|l| l.subject == ACCEPTANCE && l.attempt() == attempt)
-        .collect();
-    let last = *own.iter().max_by_key(|l| l.number())?;
-    let clear = own
+        .filter(|l| !l.by_two_hosts())
+        .max_by_key(|l| l.number())?;
+    let clear = signed
         .iter()
-        .filter(|l| l.digest != last.digest)
+        .filter(|l| l.by_two_hosts() || l.digest != last.digest)
         .all(|l| l.number().is_some() && l.number() < last.number());
     (last.number().is_some() && clear).then_some(last)
 }
@@ -640,6 +658,7 @@ mod tests {
             lost_session: None,
             bytes: Some(line.to_string().into_bytes()),
             signer: RecordSigner::Host(host.into()),
+            hosts: vec![host.into()],
             submitted: None,
         }
     }
@@ -716,6 +735,7 @@ mod tests {
                 lost_session: None,
                 bytes: Some(line.as_bytes().to_vec()),
                 signer: RecordSigner::Host("author".into()),
+                hosts: vec!["author".into()],
                 submitted: None,
             })
             .collect();
@@ -831,6 +851,7 @@ mod tests {
         };
         let unsigned = |mut r: RunRecord| {
             r.signer = RecordSigner::Unqualified("unsigned".into());
+            r.hosts.clear();
             r
         };
         let case = |records: &[RunRecord], authors: &[&str]| {
@@ -874,6 +895,7 @@ mod tests {
             let mut v = verdict("findings", "c9", &named(a));
             v.submitted = submitted.and_then(tree_of);
             v.signer = RecordSigner::Unqualified("unsigned".into());
+            v.hosts.clear();
             v
         };
         let (this, that) = (of_tree(json!(TREE)), of_tree(json!(other)));
@@ -922,6 +944,46 @@ mod tests {
         assert_eq!(out.judges[0].origin.session.session, None);
     }
 
+    /// Spec 222 section 3.2: an acceptance that two hosts signed puts none in
+    /// force, for the attempt that either of them has.
+    #[test]
+    fn every_author_s_last_acceptance_is_signed_by_its_host_alone() {
+        let by = |hosts: &[&str], record: RunRecord| RunRecord {
+            signer: RecordSigner::Unqualified("signed-by-two-hosts".into()),
+            hosts: hosts.iter().map(|h| h.to_string()).collect(),
+            ..record
+        };
+        let unnumbered = || {
+            let detail = json!({"word": "accepted", "candidate": "c2", "tree": TREE});
+            record(21, "author", "acceptance", detail)
+        };
+        let mine = ["author", "other"];
+        for (name, other, stands) in [
+            ("a later one", by(&mine, accepted(20, "c2")), false),
+            (
+                "one of its number",
+                by(&mine, numbered(10, 11, "c2")),
+                false,
+            ),
+            ("its own bytes", by(&mine, accepted(10, "c1")), false),
+            ("one without a number", by(&mine, unnumbered()), false),
+            ("an earlier one", by(&mine, accepted(5, "c2")), true),
+            (
+                "two others'",
+                by(&["other", "third"], accepted(20, "c2")),
+                true,
+            ),
+            ("its host's without a number", unnumbered(), false),
+        ] {
+            let acceptance = accepted(10, "c1");
+            let digest = named(&acceptance);
+            let out = read(&[acceptance, other]);
+            let found = out.acceptance.map(|a| a.digest.to_hex());
+            assert_eq!(found, stands.then_some(digest), "{name}");
+        }
+        assert!(read(&[unnumbered()]).acceptance.is_none());
+    }
+
     #[test]
     fn what_cannot_be_read_leaves_nothing_supplied() {
         let digest = named(&accepted(10, "c1"));
@@ -930,6 +992,7 @@ mod tests {
             lost_session: None,
             bytes: bytes.map(<[u8]>::to_vec),
             signer: RecordSigner::Unqualified("unsigned".into()),
+            hosts: vec![],
             submitted: None,
         };
         for (name, extra) in [
@@ -977,6 +1040,7 @@ mod tests {
     fn a_signature_that_does_not_qualify_is_not_a_hosts() {
         let mut acceptance = accepted(10, "c1");
         acceptance.signer = RecordSigner::Unqualified("key-revoked".into());
+        acceptance.hosts.clear();
         let out = read(&[acceptance]);
         assert_eq!(out.acceptance, None);
         let hosts: Vec<_> = out.authors.iter().map(|a| a.host.as_deref()).collect();

@@ -358,6 +358,8 @@ fn same_tree_author_binds_the_host_and_the_deciding_attempt() {
 
 const HOLDS: (&str, &str) = ("chain", "no-owner-key-set");
 const SAME: (&str, &str) = ("evidence", "same-session");
+/// No acceptance is in force.
+const NONE: (&str, &str) = ("evidence", "no-acceptance");
 
 /// The run judged in `judge`'s session, with `more` beside it.
 fn judged_by(judge: &str, more: Vec<Line>) -> Setup {
@@ -498,8 +500,29 @@ fn replaced_author_is_not_taken_by_a_second_signature() {
         // Of other content, it says nothing of this one and replaces nothing.
         let elsewhere = second(both(accepted(2, 24, &other_tree())));
         assert_eq!(failed(&judged_by("third", elsewhere)), HOLDS, "{first}");
+        // Later than what the registered attempt stands on, it leaves none in
+        // force. Earlier, it says nothing.
         let later = vec![both(accepted(2, 24, &other_tree()))];
-        assert_eq!(failed(&judged_by("judge", later)), HOLDS, "{first}");
+        assert_eq!(failed(&judged_by("judge", later)), NONE, "{first}");
+        let earlier = vec![both(accepted(0, 24, &other_tree()))];
+        assert_eq!(failed(&judged_by("judge", earlier)), HOLDS, "{first}");
+        // It takes no author away whose last acceptance names no tree, and
+        // neither does one of its own host beside one without a number.
+        let mut none = without(3, 24).second();
+        none.submitted = TREE.into();
+        let writer = |more: Vec<Line>| {
+            let mut all = vec![session(23, "second").second(), none.clone()];
+            all.extend(more.into_iter().map(Line::second));
+            failed(&judged_by("second", all))
+        };
+        let mut unnumbered = accepted(6, 26, &other_tree());
+        unnumbered.detail.as_object_mut().unwrap().remove("id");
+        let own = accepted(5, 25, &other_tree());
+        assert_eq!(writer(vec![own.clone()]), HOLDS, "{first}");
+        assert_eq!(writer(vec![both(own.clone())]), SAME, "{first}");
+        for open in [unnumbered.clone(), both(unnumbered)] {
+            assert_eq!(writer(vec![own.clone(), open]), SAME, "{first}");
+        }
         // The registered attempt's own acceptance, session and judge.
         for (i, expected) in [
             (0, unsigned),
