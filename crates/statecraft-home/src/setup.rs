@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 55;
+pub const REVISION: u32 = 56;
 /// The revisions this binary renders: a closed list, which always holds the
 /// newest (spec 143 section 3.2). A revision joins it only by a change that
 /// carries that revision's templates and every rule whose outcome depends on
@@ -411,6 +411,12 @@ pub const VERIFIED_ENGINE_SINCE: u32 = 54;
 /// The revision whose AI review is told which owner acts the gate requires
 /// (spec 215).
 pub const OWNER_ACTS_SINCE: u32 = 55;
+/// The revision whose CI jobs end by a time limit (spec 220).
+pub const JOB_LIMITS_SINCE: u32 = 56;
+/// The code job's limit in minutes where `ci.code.timeout_minutes` names none.
+pub const CODE_TIMEOUT_MINUTES: u64 = 120;
+/// What that parameter admits: the upper end is GitHub's own limit.
+const CODE_TIMEOUT_RANGE: (u64, u64) = (5, 360);
 /// The most sections `governance.spec_records` may name (spec 206 section 3.4).
 pub const MAX_SPEC_RECORDS: usize = 8;
 /// The longest name `governance.spec_records` admits, in characters.
@@ -921,6 +927,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision {APPROVED_TEXT_SINCE}: ci-gate reads each changed spec.md whose status at the base is approved, at the base and at the head, and requires the owner exception and the owner's signature, as for a ratification, when anything differs outside the front matter keys extends, establishes, depends_on and implementation, the front matter's comments and blank lines, the record sections and Verification, when the file is gone or does not read plainly, and when a command inside a verify block of Verification does not stand at the head in its order in a block of the same label; the gate names each file and what changed; no act taken in the cell admits it; the setup parameter governance.spec_records lists 1 to {MAX_SPEC_RECORDS} record sections, is read from the policy at the base, and unset is the one section Resolved decisions, so a project whose record section has another name sets it when it upgrades, or its builds ask for a signature each time (spec 206)"),
         format!("revision {VERIFIED_ENGINE_SINCE}: on a runner, every spec-spine that gives a verdict is the released archive of the exact pinned version, accepted only with the build provenance revision {BASE_TOOLS_SINCE} asks for, and is installed anew in each job; cargo no longer builds it there; the download is attempted at most five times, with pauses of 5, 10, 20 and 40 seconds, and a release or an archive that does not exist, or a verification that fails, is not retried; without a verified archive the job fails and one line names the version and the reason; with governance.gate_each_commit, the engine of a commit that pins another version is installed by the same rule, by the installer read at the base, and every one of them before the first commit is judged; a success names the version and the commit it was built from; so a self-hosted runner that runs these jobs must be Linux x86_64 or aarch64 with gh on PATH, and a workflow of the project's own that runs install-spec-spine.sh on a runner must give it GH_TOKEN; on a person's machine cargo installs it as before; gate.sh and install-spec-spine.sh are the only templates whose text changes, and no required check and no branch-protection expectation changes (spec 207)"),
         format!("revision {OWNER_ACTS_SINCE}: the AI review is told which changes need the owner exception whatever it reports, and that the absence of such an act is no finding; the list is worked out from Git alone by the ci-gate.sh at the base (`ci-gate.sh owner-acts <base> <head>`), each line a kind (authority, ratification, approved-text, completion, completion-policy) and a path; a path with a character outside letters, digits, `.`, `_`, `-` and `/`, and every line after the hundredth, is left off and counted; the evidence record holds the list, and where it could not be worked out, as on the pull request that brings this revision, the comment and the record say so and the review is what it was; a move to complete under the policy review, one that lacks only its line in the body, and a waiver are never on it; every other defect, a claim of the owner's act in the candidate, and an act that seems needed and is not on the list are reported as before; the gate never reads the list and asks for what it asked before; a REVIEW.md of the repository's own that calls a missing act a finding yields to the list, and may say so; ci-gate.sh, ai-review.sh and the managed review guide are the only templates whose text changes, and no parameter, no required check and no branch-protection expectation changes (spec 215)"),
+        format!("revision {JOB_LIMITS_SINCE}: the managed code job ends after {CODE_TIMEOUT_MINUTES} minutes, or after the whole number of minutes from {} to {} that the setup parameter ci.code.timeout_minutes names, and every other job of statecraft-ci that runs steps after 20, except review-exception, which names no limit; a job that its limit ended is a failure at ci-gate, and a runner that holds it is released by GitHub then and not after six hours; a job that calls a workflow of the project's own (ci.code or ci.supply_chain external, ci.extra_required_jobs) takes no limit from here, so the project sets timeout-minutes in that workflow; the parameter beside an external ci.code refuses the plan; the CI workflow is the only template whose text changes, and no required check and no branch-protection expectation changes (spec 220)", CODE_TIMEOUT_RANGE.0, CODE_TIMEOUT_RANGE.1),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -1026,6 +1033,11 @@ pub struct Parameters {
     /// in camelCase in JSON, as spec 006's convention asks of a new key.
     #[serde(rename = "codeEnvironment", skip_serializing_if = "Vec::is_empty")]
     pub code_environment: Vec<u16>,
+    /// `ci.code.timeout_minutes`: the managed code job's time limit (revision
+    /// 56, spec 220). Absent from the policy when the project names none: then
+    /// it is [`CODE_TIMEOUT_MINUTES`].
+    #[serde(rename = "codeTimeoutMinutes", skip_serializing_if = "Option::is_none")]
+    pub code_timeout_minutes: Option<u64>,
     /// `ci.runner`: where every job of the two managed workflows runs
     /// (revision 33, spec 086).
     pub runner: Runner,
@@ -1673,6 +1685,7 @@ impl Parameters {
             bump_labels: None,
             free_disk: false,
             code_environment: Vec::new(),
+            code_timeout_minutes: None,
             runner: Runner::Name(DEFAULT_RUNNER.to_string()),
             extra_required_jobs: Vec::new(),
             remote: crate::remote_state::RemoteParameters::default(),
@@ -2146,6 +2159,9 @@ pub fn parameters(
             "governance.extra_checks" => p.extra_checks = extra_checks(value)?,
             "ci.code.free_disk" => p.free_disk = flag(key, value)?,
             "ci.code.environment" => p.code_environment = code_environment(value)?,
+            "ci.code.timeout_minutes" => {
+                p.code_timeout_minutes = Some(bounded(key, value, CODE_TIMEOUT_RANGE)?)
+            }
             "ci.runner" => p.runner = runner(value)?,
             "ci.extra_required_jobs" => p.extra_required_jobs = extra_required_jobs(root, value)?,
             "remote.merge_queue" => {
@@ -2304,6 +2320,11 @@ pub fn parameters(
     if !p.code_environment.is_empty() && matches!(p.code, Code::External { .. }) {
         return Err(
             "ci.code.environment applies to the managed code job, which an external ci.code replaces: check the runner in the project's own workflow (spec 159)".to_string(),
+        );
+    }
+    if p.code_timeout_minutes.is_some() && matches!(p.code, Code::External { .. }) {
+        return Err(
+            "ci.code.timeout_minutes applies to the managed code job, which an external ci.code replaces: set timeout-minutes in the project's own workflow (spec 220)".to_string(),
         );
     }
     // Spec 140 section 3.1: the supply-chain workflow is its own, not the one
@@ -3082,6 +3103,9 @@ fn template_values(
     let (before, after) = environment_steps(&params.code_environment);
     values.insert("ci.code.environment", before);
     values.insert("ci.code.environment_after", after);
+    // Revision 56 (spec 220): the code job's time limit.
+    let minutes = params.code_timeout_minutes.unwrap_or(CODE_TIMEOUT_MINUTES);
+    values.insert("ci.code.timeout_minutes", minutes.to_string());
     // Revision 50 (spec 172): the act verifier's step and the gate's use of
     // it, or nothing: a project that declares no governance.cell_acts is
     // rendered as spec 169 alone renders it.

@@ -51,6 +51,7 @@ jobs:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-governance
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     # `pull-requests: read` is for the merge-queue steps, which read the
     # queued pull request's changed files, title and body. Nothing here
     # writes; the commit walk reads each commit's verification.
@@ -496,6 +497,7 @@ jobs:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-preflight
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     steps:
       # The whole history, so the base commit the gate is read at is present.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -567,6 +569,7 @@ jobs:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-code
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: {{sc:ci.code.timeout_minutes}}
     # Revision 18: a fresh runner never reuses incremental state, and line
     # tables keep file:line in panics; both shrink the cache and the link.
     env:
@@ -671,6 +674,7 @@ jobs:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-supply-chain
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -773,6 +777,7 @@ jobs:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-workflow-lint
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -835,6 +840,7 @@ jobs:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-sg-scan
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -873,6 +879,7 @@ jobs:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-secret-scan
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -992,6 +999,7 @@ jobs:
     if: always()
     needs: [governance, preflight, code, supply-chain, workflow-lint, sg-scan, secret-scan, ai-review, review-exception{{sc:ci.extra_needs}}]
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     # Read-only: on merge_group the gate reads the recorded review (the
     # entry's pull request, its runs, their jobs and the evidence artifact).
     # Revision 50 (spec 169): checks, for the statecraft-owner-act records on

@@ -256,6 +256,7 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
             "ci.code.environment",
             json!((!p.code_environment.is_empty()).then_some(&p.code_environment)),
         ),
+        ("ci.code.timeout_minutes", json!(p.code_timeout_minutes)),
         // Spec 140 section 3.1: absent means cargo, and the plan says so.
         ("ci.supply_chain", json!(p.supply_chain)),
         // Unset when the project declares none: an empty list is not a value

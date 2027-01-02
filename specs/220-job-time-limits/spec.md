@@ -2,7 +2,7 @@
 id: "220-job-time-limits"
 title: "Setup profile revision 56: every job of the CI workflow ends by a time limit, and a job that the limit ended is red in ci-gate"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-02"
 summary: >
   Amends spec 058's workflow. Only the AI review's job has a time limit today, so a
@@ -12,7 +12,11 @@ summary: >
   ended is a failure at ci-gate and never a skip.
 amends:
   - "058-ci-throughput-profile"
+extends:
+  # The CI workflow, its parameter, the revision and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
+  - "002-environment-lifecycle"
   - "058-ci-throughput-profile"
   - "061-review-call-stall"
   - "159-runner-listener-environment-failure"
@@ -112,6 +116,11 @@ one project and under 24 in every other, and no other job took more than 7. Cost
 
 **2027-01-02 (drafting): `cancelled` is what the limit gives.** Two AI review jobs of this
 repository ended `cancelled` after 20.2 minutes, which is that job's limit.
+
+**2027-01-02 (implementation): `review-exception` names no limit yet.** Whether the wait for
+its approval counts has to be measured with a real approval first (section 3.2), and an
+approval is the owner's act. Cost: that one job can hold a runner for six hours if it hangs
+after the approval.
 
 **2027-01-02 (owner's decision of that date, as recommended): the code job's default is 120
 minutes.** An honest run of 62 minutes has been measured, and a project that upgrades

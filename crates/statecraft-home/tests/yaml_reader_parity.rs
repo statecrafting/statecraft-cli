@@ -174,6 +174,8 @@ fn render(body: &str, extras: bool) -> String {
             "ci.code.environment_after" => {
                 "      - name: Check the runner environment after a failure\n        if: failure() && runner.os == 'Linux' && steps.runner-environment.outcome == 'success'\n        run: |\n          test -r /proc/net/tcp\n"
             }
+            // Revision 56 (spec 220): the code job's limit.
+            "ci.code.timeout_minutes" => "120",
             // Revision 50 (spec 172): the step the parameter renders when
             // declared.
             "cell_acts.verifier" => {

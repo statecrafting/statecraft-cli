@@ -70,6 +70,8 @@ mod profile_r52;
 mod profile_r53;
 #[path = "support/profile_r54.rs"]
 mod profile_r54;
+#[path = "support/profile_r55.rs"]
+mod profile_r55;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -6618,7 +6620,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 55, "the registered profile is revision 55");
+    assert_eq!(p.revision, 56, "the registered profile is revision 56");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10994,11 +10996,23 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 54 of the registered profile: the templates revision 55 changed
+/// Revision 55 of the registered profile: the CI workflow as revision 55 held
+/// it, byte for byte (`profile_r55`; spec 220).
+fn revision_fifty_five() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 56, "the registered profile is revision 56");
+    p.revision = 55;
+    let workflow = profile_r55::WORKFLOW;
+    let t = p.templates.iter_mut().find(|t| t.path == workflow).unwrap();
+    t.body = profile_r55::before(&t.body);
+    p
+}
+
+/// Revision 54: the templates revision 55 changed
 /// (spec 215) as revision 54 held them, byte for byte (`profile_r54`).
 fn revision_fifty_four() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 55, "the registered profile is revision 55");
+    let mut p = revision_fifty_five();
+    assert_eq!(p.revision, 55);
     p.revision = 54;
     for (path, _) in profile_r54::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14959,7 +14973,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 55"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 56"
             ),
             "{value}: {err}"
         );
@@ -15128,7 +15142,7 @@ fn supply_chain_selection_none_renders_the_passing_step_and_the_gates_off_line()
     let wf = workflow(root, "statecraft-ci.yml");
     assert_eq!(
         job_keys(&wf, "supply-chain"),
-        ["name", "concurrency", "runs-on", "steps"]
+        ["name", "concurrency", "runs-on", "timeout-minutes", "steps"]
     );
     let off = &wf["jobs"]["supply-chain"];
     assert_eq!(off["name"], "supply-chain");
@@ -15182,7 +15196,14 @@ fn supply_chain_selection_none_renders_the_passing_step_and_the_gates_off_line()
     let wf = workflow(root, "statecraft-ci.yml");
     assert_eq!(
         job_keys(&wf, "supply-chain"),
-        ["name", "if", "concurrency", "runs-on", "steps"]
+        [
+            "name",
+            "if",
+            "concurrency",
+            "runs-on",
+            "timeout-minutes",
+            "steps"
+        ]
     );
     assert_eq!(
         wf["jobs"]["supply-chain"]["if"].as_str(),
@@ -20377,4 +20398,183 @@ fn approved_text_is_admitted_by_no_cell_act() {
         "completion by abcd",
         "the move alone",
     );
+}
+
+// ------------------------------------------------------------ revision 56
+
+/// Each job of the rendered CI workflow and its limit, `None` where it names
+/// none.
+fn job_limits(root: &Path) -> BTreeMap<String, Option<u64>> {
+    let wf = workflow(root, "statecraft-ci.yml");
+    let jobs = wf["jobs"].as_mapping().unwrap();
+    jobs.iter()
+        .map(|(name, job)| {
+            let limit = &job["timeout-minutes"];
+            assert!(limit.is_null() || limit.as_u64().is_some(), "{name:?}");
+            // GitHub takes no limit on a job that calls a workflow.
+            assert!(job["steps"].is_null() != job["uses"].is_null(), "{name:?}");
+            assert!(job["uses"].is_null() || limit.is_null(), "{name:?}");
+            (name.as_str().unwrap().to_string(), limit.as_u64())
+        })
+        .collect()
+}
+
+fn limits_with(extra: &[(&str, serde_json::Value)]) -> BTreeMap<String, Option<u64>> {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    for file in ["code", "deps", "extra"] {
+        let path = format!(".github/workflows/project-{file}.yml");
+        write(tmp.path(), &path, REUSABLE_POST_MERGE);
+    }
+    let script = tmp.path().join("scripts/project-code.sh");
+    write(tmp.path(), "scripts/project-code.sh", "#!/bin/sh\nexit 0\n");
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    git(tmp.path(), &["init", "--quiet"]);
+    git(tmp.path(), &["add", "."]);
+    render_with(tmp.path(), extra);
+    job_limits(tmp.path())
+}
+
+fn external_code() -> (&'static str, serde_json::Value) {
+    (
+        "ci.code",
+        serde_json::json!({
+            "kind": "external", "workflow": ".github/workflows/project-code.yml",
+            "script": "scripts/project-code.sh",
+        }),
+    )
+}
+
+/// Spec 220 sections 3.1 and 3.2: every job with steps ends by its limit, but
+/// for review-exception, and no job that calls a workflow names one.
+#[test]
+fn revision_fifty_six_limits_every_job_that_runs_steps() {
+    let twenty = [
+        "ci-gate",
+        "governance",
+        "preflight",
+        "secret-scan",
+        "sg-scan",
+        "supply-chain",
+        "workflow-lint",
+    ];
+    let mut expected: BTreeMap<String, Option<u64>> =
+        twenty.iter().map(|j| (j.to_string(), Some(20))).collect();
+    expected.insert("code".into(), Some(120));
+    expected.insert("ai-review".into(), None);
+    expected.insert("review-exception".into(), None);
+    assert_eq!(limits_with(&[]), expected);
+    assert_eq!(limits_with(&[queue_param()]), expected);
+    for minutes in [5, 75, 360] {
+        expected.insert("code".into(), Some(minutes));
+        let value = serde_json::json!(minutes);
+        assert_eq!(limits_with(&[("ci.code.timeout_minutes", value)]), expected);
+    }
+    // A supply-chain job that is off still runs its one step.
+    let off = serde_json::json!({"kind": "none"});
+    assert_eq!(
+        limits_with(&[("ci.supply_chain", off)])["supply-chain"],
+        Some(20)
+    );
+    // The jobs a project's own workflow does in their place name none.
+    let called = limits_with(&[
+        external_code(),
+        (
+            "ci.supply_chain",
+            serde_json::json!({
+                "kind": "external", "workflow": ".github/workflows/project-deps.yml",
+            }),
+        ),
+        (
+            "ci.extra_required_jobs",
+            serde_json::json!([
+                {"job": "extra", "workflow": ".github/workflows/project-extra.yml"}
+            ]),
+        ),
+    ]);
+    for job in ["code", "supply-chain", "extra"] {
+        assert_eq!(called[job], None, "{job}");
+    }
+    assert_eq!(called["governance"], Some(20));
+}
+
+/// Spec 220 section 3.1: a value outside its bounds refuses the plan, and so
+/// does the parameter beside an external code selection.
+#[test]
+fn revision_fifty_six_refuses_a_limit_it_cannot_set() {
+    let refusal = |extra: &[(&str, serde_json::Value)]| {
+        let tmp = tempfile::tempdir().unwrap();
+        write(tmp.path(), "spec-spine.toml", TOML);
+        let path = ".github/workflows/project-code.yml";
+        write(tmp.path(), path, REUSABLE_POST_MERGE);
+        write(tmp.path(), "scripts/project-code.sh", "#!/bin/sh\nexit 0\n");
+        plan_profile(tmp.path(), &Profile::registered(), extra).unwrap_err()
+    };
+    let key = "ci.code.timeout_minutes";
+    for value in [
+        serde_json::json!(4),
+        serde_json::json!(361),
+        serde_json::json!(0),
+        serde_json::json!(-5),
+        serde_json::json!(7.5),
+        serde_json::json!("60"),
+        serde_json::json!(null),
+    ] {
+        let why = refusal(&[(key, value.clone())]);
+        assert!(why.contains(key), "{value}: {why}");
+    }
+    let why = refusal(&[external_code(), (key, serde_json::json!(60))]);
+    assert!(
+        why.contains(key) && why.contains("external ci.code"),
+        "{why}"
+    );
+}
+
+/// Spec 220 section 3.3: a job its limit ended is a failure at ci-gate on
+/// every event, and never one of the skips a rule admits.
+#[test]
+fn revision_fifty_six_ci_gate_blocks_on_a_job_its_limit_ended() {
+    let repo = Repo::new(&[POLICY, "scripts/statecraft/ci-gate.sh"], &[]);
+    let limited = [
+        "governance",
+        "preflight",
+        "code",
+        "supply-chain",
+        "workflow-lint",
+        "sg-scan",
+        "secret-scan",
+    ];
+    for ended in ["cancelled", "timed_out"] {
+        for job in limited {
+            let results: Vec<(&str, &str)> = limited
+                .iter()
+                .map(|j| (*j, if *j == job { ended } else { "success" }))
+                .chain([("ai-review", "success"), ("review-exception", "skipped")])
+                .collect();
+            let why = format!("required job '{job}' ended '{ended}'");
+            let ran = run_gate(
+                &repo,
+                "pull_request",
+                &needs(&results, Some("no-findings"), false),
+                "topic",
+            );
+            assert_eq!(ran.exit, 1, "{}", ran.text);
+            assert!(ran.text.contains(&why), "{}", ran.text);
+
+            let mut queued = queue("a job ended by its limit", 1);
+            queued.needs_json = queue_needs(Some((job, ended)));
+            let ran = run_queue(&repo, &queued);
+            assert_eq!(ran.exit, 1, "{}", ran.text);
+            assert!(ran.text.contains(&why), "{}", ran.text);
+
+            // After a merge, as on the two before.
+            let ran = run_gate(&repo, "push", &post_merge_needs(Some((job, ended))), "");
+            assert_eq!(ran.exit, 1, "{}", ran.text);
+            assert!(
+                ran.text.contains(&format!("'{job}' ended '{ended}'")),
+                "{}",
+                ran.text
+            );
+        }
+    }
 }
