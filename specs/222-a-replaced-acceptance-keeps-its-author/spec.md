@@ -290,6 +290,10 @@ what the attempt handed in. Cost: section 4's case of a tree the host could not 
 there before a delegated decision counts, so the one who lifts the hold reads it there.
 Cost: the hold waits for two things instead of one.
 
+**2027-01-02 (implementation): each row of section 3.7 is shown over a whole bundle.** A function
+that reads the records can be right and still be asked wrongly. Cost: the tests' root set enrols a
+third host for the row where two other hosts signed.
+
 ## 6. Open for the owner
 
 Nothing.
