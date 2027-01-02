@@ -451,7 +451,8 @@ pub fn verify(
 }
 
 /// [`verify`], with what the caller supplies to judge host records (spec 204).
-/// `reading` changes nothing but [`Verification::host_records`].
+/// `reading` changes [`Verification::host_records`], and by them which records
+/// are evidence for a delegated decision; no other answer depends on it.
 pub fn verify_with(
     bundle: &DecisionBundle,
     pinned: &VerifiedRootSet,
@@ -614,6 +615,8 @@ struct Resolved {
     /// section 3.5).
     tree: Option<CandidateTree>,
     names_base: bool,
+    /// An artifact's attestation is erased, or a fact that may have issued one.
+    erased_artifact: bool,
     /// The decisions named, in scope order.
     decisions: Vec<NamedDecision>,
     /// What the evaluator takes (spec 198): `decisions`, and each change
@@ -712,6 +715,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     let mut via: Option<Via> = None;
     let mut tree = None;
     let mut names_base = false;
+    let mut erased_artifact = false;
     let mut policy_changes: Vec<PolicyChange> = Vec::new();
     // Only a tombstone whose target is an entry's own payload; one naming a
     // claim or an attestation is skipped as before.
@@ -738,6 +742,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             if i == 0 {
                 return Err("entry 0's revision.registered fact is tombstoned; the revision id cannot be checked".into());
             }
+            erased_artifact = true;
             continue;
         };
         let fact = FactEnvelope::decode(payload)
@@ -813,6 +818,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
                 if subject == r.bundle.revision.0 && is_decision(predicate) {
                     return Err(left_out(i, predicate));
                 }
+                erased_artifact |= predicate == ARTIFACT;
             }
         }
     }
@@ -939,6 +945,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         via,
         tree,
         names_base,
+        erased_artifact,
         decisions,
         evaluated,
         erased_decisions,
@@ -1571,6 +1578,12 @@ fn walk(
         Some(pinned) => host_keys::judge(r, pinned, &resolved, keys.as_ref(), reading),
         None => Vec::new(),
     };
+    if counts {
+        let run = host_keys::run_records(r, &resolved, &records, reading);
+        if let Some(run) = run {
+            evidence::independence(&mut evidence, resolved.via.as_ref(), &run);
+        }
+    }
     r.tombstoned = tombstoned;
     let superseded = supersession(r, &resolved)?;
     let erased = std::mem::take(&mut resolved.erased_decisions);

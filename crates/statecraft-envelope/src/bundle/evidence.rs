@@ -1,20 +1,23 @@
 //! What the reader supplies the evaluator for a delegated decision (spec 170
 //! sections 3.3, 3.5 and 3.6; spec 184 section 3): from the registration its
 //! `tree` and whether it names a `base`, and for each decision the cell's
-//! record of its chain, its grant with the grant's own act, and a revocation.
+//! record of its chain, its grant with the grant's own act, and a revocation;
+//! and, from the host records, the acceptance and the judges (section 3.4).
 //!
 //! [`super::carriage`] has already failed a bundle whose signed parts do not
-//! agree, so what is missing here is only absent. The evidence of independence
-//! (section 3.4) and the owner key set are not read yet: without them every
-//! delegated decision counts as none, whatever this module supplies.
+//! agree, so what is missing here is only absent. The authoring attempt's own
+//! record and the owner key set are not read yet: without them every delegated
+//! decision counts as none, whatever this module supplies.
 
 use std::collections::BTreeMap;
 
 use super::carriage::{ChainClaim, chain_records};
+use super::host_keys::RunRecord;
 use super::{PlatformRun, Reader, Resolved};
 use crate::admission::{
-    AdmissionInput, CandidateTree, ChainRecord, ChainRoot, DelegatedCount, DelegatedDecision,
-    DelegatedEvidence, GrantAct, GrantRecord, Prescreen, assess,
+    AcceptanceRecord, AdmissionInput, CandidateTree, ChainRecord, ChainRoot, DelegatedCount,
+    DelegatedDecision, DelegatedEvidence, GrantAct, GrantRecord, JudgeRecord, JudgeVerdict,
+    Prescreen, RecordOrigin, RecordSession, RecordSigner, assess,
 };
 use crate::attestation::{AttestationId, Principal, PrincipalKind};
 use crate::delegation::DelegationGranted;
@@ -22,14 +25,20 @@ use crate::dimensions::{AdmissionPolicy, DecisionKind};
 use crate::entry::Entry;
 use crate::fact::FactEnvelope;
 use crate::hash::{Codec, Hash};
+use crate::hlc::Hlc;
+use crate::host::evidence_time;
 use crate::human_act::{self, Act, Record};
 use crate::issuer::VerifiedRootSet;
 use crate::passkey::Credential;
 use crate::value::Value;
-use crate::via::Submitter;
+use crate::via::{Submitter, Via};
 
 /// The kind of the act that makes a grant.
 const DELEGATION_GRANT: &str = "delegation.grant";
+/// The subjects of an acceptance and of a judge's verdict (spec 082 section
+/// 3.5).
+const ACCEPTANCE: &str = "acceptance";
+const VERDICT: &str = "review-verdict";
 
 /// A `{ format, oid }` member of a registration; `None` for `null`, one absent
 /// and one that does not read.
@@ -199,4 +208,393 @@ fn issues(entry: &[u8], held: &BTreeMap<String, Vec<u8>>, attestation: Hash) -> 
                 && matches!(f.body.get("attestation"),
                     Some(Value::Link(c)) if c.codec == Codec::DagCbor && c.hash == attestation)
         })
+}
+
+/// One line of a run's record, as its host wrote and signed it.
+struct Line {
+    subject: String,
+    /// The record's own time.
+    at: Hlc,
+    /// The SHA-256 of its payload, which a verdict names an acceptance by.
+    digest: Hash,
+    detail: serde_json::Value,
+    signer: RecordSigner,
+}
+
+impl Line {
+    /// The record, when it is evidence of `attempt` of `run`; `Ok(None)` for
+    /// any other record, and `Err` for one that does not read.
+    fn read(record: &RunRecord, run: &str, attempt: &str) -> Result<Option<Line>, ()> {
+        let bytes = record.bytes.as_deref().ok_or(())?;
+        let line: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| ())?;
+        let payload = line.get("payload").ok_or(())?;
+        let text = |k: &str| payload.get(k).and_then(|v| v.as_str()).ok_or(());
+        let number = payload.get("attempt").and_then(|v| v.as_u64()).ok_or(())?;
+        if text("kind")? != "evidence" || text("run_id")? != run || number.to_string() != attempt {
+            return Ok(None);
+        }
+        let at = line.get("timestamp").and_then(|v| v.as_str());
+        let digest = crate::hash::sha256_hex(&serde_json::to_vec(payload).map_err(|_| ())?);
+        Ok(Some(Line {
+            subject: text("subject")?.to_string(),
+            at: at.and_then(evidence_time).ok_or(())?,
+            digest: Hash::from_hex(&digest).map_err(|_| ())?,
+            detail: payload.get("detail").cloned().unwrap_or_default(),
+            signer: record.signer.clone(),
+        }))
+    }
+
+    fn text(&self, k: &str) -> Option<&str> {
+        self.detail.get(k)?.as_str()
+    }
+
+    /// Who produced it. The host is the one whose key signed it; `session` is
+    /// the provider's identity, when the record states one.
+    fn origin(&self, run: &str, attempt: &str, session: Option<&str>) -> RecordOrigin {
+        RecordOrigin {
+            session: RecordSession {
+                host: match &self.signer {
+                    RecordSigner::Host(host) => Some(host.clone()),
+                    _ => None,
+                },
+                run: run.into(),
+                attempt: attempt.into(),
+                session: session.filter(|s| !s.is_empty()).map(str::to_string),
+            },
+            cell: false,
+            signer: self.signer.clone(),
+        }
+    }
+}
+
+/// A tree id as a run's record writes it, without its object format, which its
+/// length gives: 40 hex digits are SHA-1, 64 are SHA-256.
+fn tree_of(oid: &str) -> Option<CandidateTree> {
+    let format = match oid.len() {
+        40 => "sha1",
+        64 => "sha256",
+        _ => return None,
+    };
+    Some(CandidateTree {
+        format: format.into(),
+        oid: oid.into(),
+    })
+}
+
+/// The acceptance and the judge records of the authoring attempt (section
+/// 3.4), from the host records the bundle carries. A record that does not
+/// read, or whose bytes are erased, may be a judge's with findings, so with
+/// one of them nothing is supplied.
+pub(super) fn independence(
+    evidence: &mut DelegatedEvidence,
+    registered: Option<&Via>,
+    records: &[RunRecord],
+) {
+    let Some(Via { execution, .. }) = registered else {
+        return;
+    };
+    let (run, attempt) = (execution.run.as_str(), execution.attempt.as_str());
+    let Ok(lines) = records
+        .iter()
+        .filter_map(|r| Line::read(r, run, attempt).transpose())
+        .collect::<Result<Vec<Line>, ()>>()
+    else {
+        return;
+    };
+    let of = |subject: &'static str| lines.iter().filter(move |l| l.subject == subject);
+    // The one in force is the attempt's last (spec 082 section 3.5), which its
+    // id numbers in the order of the run's record. Its time has to agree: a
+    // clock set back, or two at one time, leaves it open which is meant.
+    let number = |l: &Line| l.text("id").map(|id| (id.len(), id.to_string()));
+    let Some(acceptance) = of(ACCEPTANCE).max_by_key(|l| l.at) else {
+        return;
+    };
+    let last = number(acceptance);
+    let settled = last.is_some()
+        && of(ACCEPTANCE)
+            .filter(|l| l.digest != acceptance.digest)
+            .all(|l| l.at < acceptance.at && number(l).is_some_and(|n| Some(n) < last));
+    if !settled {
+        return;
+    }
+    let candidate = acceptance.text("candidate");
+    let tree = acceptance.text("tree").and_then(tree_of);
+    let judges = of(VERDICT)
+        .map(|l| {
+            let named = l.text("acceptance").and_then(|d| Hash::from_hex(d).ok())?;
+            // A verdict names the commit it read. Its tree is that of the
+            // acceptance it names, when both name one commit.
+            let same = candidate.is_some() && l.text("candidate") == candidate;
+            let session = l.detail.get("reviewJudge").and_then(|j| j.get("session"));
+            let verdict = match l.text("verdict") {
+                Some("no-findings") => JudgeVerdict::NoFindings,
+                Some("no-verdict") => JudgeVerdict::NoVerdict,
+                // `findings`, and a word this reader does not know.
+                _ => JudgeVerdict::Findings,
+            };
+            Some(JudgeRecord {
+                acceptance: named,
+                verdict,
+                // Findings hold for the commit under every later acceptance
+                // of it; any other verdict only under the one it names.
+                in_force: same && (verdict == JudgeVerdict::Findings || named == acceptance.digest),
+                tree: tree.clone().filter(|_| same),
+                origin: l.origin(run, attempt, session.and_then(|s| s.as_str())),
+            })
+        })
+        .collect::<Option<Vec<_>>>();
+    // One that names no acceptance may be a judge's findings on this one.
+    let Some(judges) = judges else { return };
+    evidence.judges = judges;
+    evidence.acceptance = Some(AcceptanceRecord {
+        digest: acceptance.digest,
+        word: acceptance.text("word").unwrap_or_default().into(),
+        tree,
+        origin: acceptance.origin(run, attempt, None),
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value as Json, json};
+
+    use super::*;
+    use crate::via::{Claimed, Execution};
+
+    const TREE: &str = "7ee07ee07ee07ee07ee07ee07ee07ee07ee07ee0";
+
+    fn via() -> Via {
+        Via {
+            delegation: "00".into(),
+            chain: "00".into(),
+            execution: Execution {
+                repository: "r".into(),
+                spec: "s".into(),
+                run: "run-7".into(),
+                attempt: "2".into(),
+                branch_prefix: "p/".into(),
+                host: "author".into(),
+                host_key: "00".into(),
+            },
+            branch: None,
+            claimed: Claimed {
+                provider: "openai".into(),
+                account: "a".into(),
+                model: None,
+            },
+        }
+    }
+
+    /// A record of `run-7`'s second attempt, at `second`, signed by `host`.
+    fn record(second: u32, host: &str, subject: &str, detail: Json) -> RunRecord {
+        of_attempt(2, second, host, subject, detail)
+    }
+
+    fn of_attempt(n: u32, second: u32, host: &str, subject: &str, detail: Json) -> RunRecord {
+        let line = json!({
+            "id": "x", "timestamp": format!("2026-09-21T14:13:{second:02}Z"),
+            "payload": {
+                "kind": "evidence", "run_id": "run-7", "attempt": n,
+                "subject": subject, "detail": detail,
+            },
+        });
+        RunRecord {
+            bytes: Some(line.to_string().into_bytes()),
+            signer: RecordSigner::Host(host.into()),
+        }
+    }
+
+    fn accepted(second: u32, candidate: &str) -> RunRecord {
+        numbered(second, second, candidate)
+    }
+
+    fn numbered(id: u32, second: u32, candidate: &str) -> RunRecord {
+        let detail = json!({
+            "id": format!("acceptance-{id:06}"),
+            "word": "accepted", "candidate": candidate, "tree": TREE,
+        });
+        record(second, "author", "acceptance", detail)
+    }
+
+    /// The digest a verdict names `record` by.
+    fn named(record: &RunRecord) -> String {
+        let line: Json = serde_json::from_slice(record.bytes.as_ref().unwrap()).unwrap();
+        crate::hash::sha256_hex(&serde_json::to_vec(&line["payload"]).unwrap())
+    }
+
+    fn verdict(word: &str, candidate: &str, acceptance: &str) -> RunRecord {
+        let detail = json!({
+            "verdict": word, "candidate": candidate, "acceptance": acceptance,
+            "reviewJudge": {"adapter": "x", "model": null, "session": "judge-1"},
+        });
+        record(30, "other", "review-verdict", detail)
+    }
+
+    fn read(records: &[RunRecord]) -> DelegatedEvidence {
+        let mut out = DelegatedEvidence::default();
+        independence(&mut out, Some(&via()), records);
+        out
+    }
+
+    #[test]
+    fn the_acceptance_and_its_judge_are_read_with_their_hosts() {
+        let acceptance = accepted(10, "c1");
+        let digest = named(&acceptance);
+        let out = read(&[verdict("no-findings", "c1", &digest), acceptance]);
+        let tree = tree_of(TREE);
+        assert_eq!(tree.as_ref().unwrap().format, "sha1");
+        let a = out.acceptance.unwrap();
+        assert_eq!((a.word.as_str(), &a.tree), ("accepted", &tree));
+        assert_eq!(a.origin.session.host.as_deref(), Some("author"));
+        // An acceptance states no session, and none is made up for it.
+        assert_eq!(a.origin.session.session, None);
+        assert!(a.origin.signed());
+        let [j] = out.judges.as_slice() else {
+            panic!("{:?}", out.judges);
+        };
+        assert_eq!(
+            (j.acceptance, j.verdict),
+            (a.digest, JudgeVerdict::NoFindings)
+        );
+        assert!(j.in_force && j.tree == tree && j.origin.signed());
+        assert_eq!(j.origin.session.host.as_deref(), Some("other"));
+        assert_eq!(j.origin.session.session.as_deref(), Some("judge-1"));
+    }
+
+    /// The two lines are a run's record as `statecraft_run::review::append`
+    /// wrote it (spec 082 section 3.5), so the digest in the verdict is the
+    /// writer's and not one this test computes.
+    #[test]
+    fn a_verdict_the_product_wrote_names_the_acceptance_it_wrote() {
+        let records: Vec<_> = include_str!("../../tests/vectors/judged-run-record-v1.jsonl")
+            .lines()
+            .map(|line| RunRecord {
+                bytes: Some(line.as_bytes().to_vec()),
+                signer: RecordSigner::Host("author".into()),
+            })
+            .collect();
+        let out = read(&records);
+        assert_eq!(
+            out.acceptance.unwrap().digest.to_hex(),
+            "1777cf482e73924c2eb844acbde5d336a3ca0a3635aa5ccc97d32cb4b49b1289"
+        );
+        let [j] = out.judges.as_slice() else {
+            panic!("{:?}", out.judges);
+        };
+        assert!(j.in_force && j.verdict == JudgeVerdict::NoFindings);
+        assert_eq!(j.tree, tree_of(TREE));
+        assert_eq!(j.origin.session.session.as_deref(), Some("judge-1"));
+    }
+
+    #[test]
+    fn only_a_verdict_on_the_acceptance_in_force_is_in_force() {
+        let (first, second) = (accepted(10, "c1"), accepted(20, "c2"));
+        let (old, new) = (named(&first), named(&second));
+        let out = read(&[
+            second,
+            first,
+            verdict("no-findings", "c1", &old),
+            // It names the acceptance in force and read another commit.
+            verdict("no-findings", "c1", &new),
+            verdict("no-findings", "c2", &new),
+        ]);
+        assert_eq!(out.acceptance.unwrap().digest.to_hex(), new);
+        let stands: Vec<_> = out
+            .judges
+            .iter()
+            .map(|j| (j.in_force, j.tree.is_some()))
+            .collect();
+        assert_eq!(stands, [(false, false), (false, false), (true, true)]);
+    }
+
+    #[test]
+    fn a_word_no_reader_knows_bars_as_findings_does() {
+        let acceptance = accepted(10, "c1");
+        let digest = named(&acceptance);
+        for (word, read_as) in [
+            ("findings", JudgeVerdict::Findings),
+            ("fine", JudgeVerdict::Findings),
+            ("no-verdict", JudgeVerdict::NoVerdict),
+        ] {
+            let out = read(&[accepted(10, "c1"), verdict(word, "c1", &digest)]);
+            assert_eq!(out.judges[0].verdict, read_as, "{word}");
+        }
+    }
+
+    #[test]
+    fn findings_hold_for_the_commit_under_a_later_acceptance_of_it() {
+        let (first, again) = (accepted(10, "c1"), accepted(20, "c1"));
+        let old = named(&first);
+        let out = read(&[
+            first,
+            again,
+            verdict("findings", "c1", &old),
+            verdict("no-findings", "c1", &old),
+            verdict("findings", "c2", &old),
+        ]);
+        let stands: Vec<_> = out.judges.iter().map(|j| j.in_force).collect();
+        assert_eq!(stands, [true, false, false]);
+    }
+
+    #[test]
+    fn an_empty_session_is_none() {
+        let acceptance = accepted(10, "c1");
+        let digest = named(&acceptance);
+        let detail = json!({
+            "verdict": "no-findings", "candidate": "c1", "acceptance": digest,
+            "reviewJudge": {"adapter": "x", "model": null, "session": ""},
+        });
+        let out = read(&[acceptance, record(30, "other", "review-verdict", detail)]);
+        assert_eq!(out.judges[0].origin.session.session, None);
+    }
+
+    #[test]
+    fn what_cannot_be_read_leaves_nothing_supplied() {
+        let digest = named(&accepted(10, "c1"));
+        let unread = |bytes: Option<&[u8]>| RunRecord {
+            bytes: bytes.map(<[u8]>::to_vec),
+            signer: RecordSigner::Unqualified("unsigned".into()),
+        };
+        for (name, extra) in [
+            ("erased bytes", unread(None)),
+            ("no record", unread(Some(b"{}"))),
+            ("no JSON", unread(Some(b"-"))),
+            ("another acceptance at the same time", accepted(10, "c2")),
+            // The run wrote it later, and its clock had been set back.
+            ("a later one with an earlier time", numbered(11, 5, "c1")),
+            ("a verdict that names no acceptance", {
+                let detail = json!({"verdict": "findings", "candidate": "c1"});
+                record(20, "other", "review-verdict", detail)
+            }),
+        ] {
+            let out = read(&[
+                accepted(10, "c1"),
+                verdict("no-findings", "c1", &digest),
+                extra,
+            ]);
+            assert_eq!(out, DelegatedEvidence::default(), "{name}");
+        }
+    }
+
+    #[test]
+    fn another_attempts_records_are_no_evidence_of_this_one() {
+        let detail = json!({
+            "id": "acceptance-000001", "word": "accepted", "candidate": "c1", "tree": TREE,
+        });
+        let other = of_attempt(1, 10, "author", "acceptance", detail);
+        assert_eq!(read(&[other]), DelegatedEvidence::default());
+        // A direct submission names no attempt.
+        let mut out = DelegatedEvidence::default();
+        independence(&mut out, None, &[accepted(10, "c1")]);
+        assert_eq!(out, DelegatedEvidence::default());
+    }
+
+    #[test]
+    fn a_signature_that_does_not_qualify_is_not_a_hosts() {
+        let mut acceptance = accepted(10, "c1");
+        acceptance.signer = RecordSigner::Unqualified("key-revoked".into());
+        let a = read(&[acceptance]).acceptance.unwrap();
+        assert_eq!(a.origin.session.host, None);
+        assert!(!a.origin.signed());
+    }
 }

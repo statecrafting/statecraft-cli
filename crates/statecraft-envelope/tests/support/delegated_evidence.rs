@@ -1,7 +1,7 @@
 //! What the reader supplies for a delegated decision (spec 170 sections 3.3 to
 //! 3.6, spec 184 section 3): each case starts from a bundle whose decision
-//! meets every condition up to the evidence of independence, which the reader
-//! does not supply yet, and changes one thing.
+//! meets every condition up to the evidence of independence, of which it
+//! carries none, and changes one thing.
 
 use std::collections::BTreeMap;
 
