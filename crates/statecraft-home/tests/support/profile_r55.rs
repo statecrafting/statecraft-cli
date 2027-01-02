@@ -13,7 +13,7 @@ const OTHER: &str = "    timeout-minutes: 20\n";
 /// The template as revision 55 held it.
 pub fn before(now: &str) -> String {
     assert_eq!(now.matches(CODE).count(), 1);
-    assert_eq!(now.matches(OTHER).count(), 7);
+    assert_eq!(now.matches(OTHER).count(), 8);
     let was = now
         .replace(&format!("{RUNS_ON}{CODE}"), RUNS_ON)
         .replace(&format!("{RUNS_ON}{OTHER}"), RUNS_ON);

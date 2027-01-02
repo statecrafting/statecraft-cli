@@ -117,10 +117,12 @@ one project and under 24 in every other, and no other job took more than 7. Cost
 **2027-01-02 (drafting): `cancelled` is what the limit gives.** Two AI review jobs of this
 repository ended `cancelled` after 20.2 minutes, which is that job's limit.
 
-**2027-01-02 (implementation): `review-exception` names no limit yet.** Whether the wait for
-its approval counts has to be measured with a real approval first (section 3.2), and an
-approval is the owner's act. Cost: that one job can hold a runner for six hours if it hangs
-after the approval.
+**2027-01-02 (implementation): `review-exception` ends after 20 minutes too.** Section 3.2
+asks for a measurement first, since GitHub's documentation leaves the wait open. With the owner's
+approval, a job with a limit of one minute waited 5 hours and 37 minutes, then ran and ended
+`success`. So the wait does not count. Revision 56 carries the limit, since no release holds that
+revision yet. Cost: a project that was set up from an unreleased build has the older text of revision
+56.
 
 **2027-01-02 (owner's decision of that date, as recommended): the code job's default is 120
 minutes.** An honest run of 62 minutes has been measured, and a project that upgrades

@@ -979,6 +979,7 @@ jobs:
     # and one that changes the text of an approved spec.
     if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || needs.governance.outputs.approved_text == 'true' || needs.governance.outputs.waiver == 'true' || needs.governance.outputs.completion == 'true' || (needs.governance.outputs.completion == 'review' && needs.ai-review.outputs.result != 'no-findings') || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || needs.ai-review.outputs.result == 'skipped:oversized' || needs.ai-review.outputs.result == 'skipped:transient' || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
     runs-on: {{sc:ci.runner}}
+    timeout-minutes: 20
     environment: statecraft-review-exception
     steps:
       - name: Record the owner exception
