@@ -1,7 +1,7 @@
 ---
 id: "218-who-wrote-a-delegated-change"
 title: "The gate learns who wrote a change from two records its author's host signed, checks a critical kind's judges itself, and says which limits only the cell checked"
-status: draft
+status: approved
 implementation: pending
 created: "2027-01-02"
 summary: >
@@ -170,8 +170,7 @@ set, or one on the principal's own work. It still could not make an act the dele
 not sign, or one outside what the owner granted.
 
 **A `spec.ratify`** has no judge. This text does not change what spec 172 section 5 has
-for `critical` on that kind: the act is refused `delegation-not-admitted`, as today, until
-the owner answers section 6.
+for `critical` on that kind: the act is refused `delegation-not-admitted`, as today.
 
 ### 3.4 What does not change
 
@@ -215,13 +214,15 @@ Every other condition of spec 172 section 3.6 holds in each row. The kind is
 ### 3.6 The platform
 
 Platform spec 021 leaves both questions open (its O-17 and O-18) and has the gate refuse
-where a limit is set. Its text is to say the same as section 3.1 and section 3.3, and
-its bundle `statecraft/delegated-act/v1` is to carry the `attempt-session` record of
-each attempt whose acceptance it holds. The act does not cite it. Where an acceptance of
-the content has no host signature, the cell makes no bundle, since leaving it out would
+where a limit is set. Its text is to say the same as section 3.1 and section 3.3, and its
+bundle `statecraft/delegated-act/v1` is to carry the `attempt-session` record of each
+attempt whose acceptance it holds. The act does not cite it. It is also to show for each
+record which of the act's `cites` names it: an act cites a record by its attestation, and
+an item of that bundle holds the record and its signature alone today. Where an acceptance
+of the content has no host signature, the cell makes no bundle, since leaving it out would
 hide an author. The change here is not released before that text is approved and the
-shared vector has its cases, so that the two never read one bundle in two ways. Nor is
-it released while a grant can name one of these kinds and the cell does not yet check
+shared vector has its cases, so that the two never read one bundle in two ways. Nor is it
+released while a grant can name one of these kinds and the cell does not yet check
 `distinct` and `cap` for it. No grant can today.
 
 ## 4. Out of scope
@@ -248,16 +249,14 @@ answer does not ratify this draft.
 - **What it costs.** A change that no run made can never be decided by a delegate, and
   the cell has to send one more record.
 
+**2027-01-02 (owner's decision of that date, as recommended).** Where a policy sets `critical`
+on `spec.ratify`, the gate refuses the delegated act `delegation-not-admitted`. The limit
+asks for judges from another host, and a ratification has none. Cost: an owner who wants a
+delegate to ratify leaves `critical` off that kind.
+
 ## 6. Open for the owner
 
-1. **`critical` on a ratification.** A delegated `spec.ratify` asks for no judge, so
-   there is no host to compare. No grant can name that kind today, so nothing is refused
-   by this that was admitted.
-   (a) The gate goes on refusing it `delegation-not-admitted`.
-   (b) The gate admits it and names `critical` as the cell's alone to check.
-   **Recommendation:** (a). The limit says "only with judges from another host", and
-   there are none. (b) would admit an act on a limit nobody can have checked.
-   **Consequence:** an owner who lets a delegate ratify leaves `critical` off that kind.
+Nothing.
 
 ## Verification
 

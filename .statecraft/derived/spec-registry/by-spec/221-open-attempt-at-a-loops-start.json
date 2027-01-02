@@ -1,0 +1,60 @@
+{
+  "record": {
+    "amends": [
+      "217-renewal-and-revocation"
+    ],
+    "created": "2027-01-02",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "083-loop-driver",
+      "217-renewal-and-revocation"
+    ],
+    "id": "221-open-attempt-at-a-loops-start",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-behavior",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "For a run whose delegation has `delegation-revoked` on this host's record and that has an attempt with no outcome, `loop run` is `refused`, `live-attempt`, where the attempt is on the record when the loop starts, and stops `operator-required`, `other-run-open`, where its look for another run of the spec meets the attempt later."
+      },
+      {
+        "anchor": "3-behavior",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/attempt_chain.rs",
+          "crates/statecraft-cli/src/loop_run.rs",
+          "crates/statecraft-cli/tests/delegated_run.rs"
+        ],
+        "kind": "verification",
+        "text": "Against a scripted cell, a loop that starts while such an attempt is on the record is refused `live-attempt` and starts nothing, and the look for another run does not count that run as ended until a person has settled the attempt."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "f09629ce12c593280bb865bd2c292aef7b10070f0217913faa0c10de636da0d6",
+      "2-territory": "9cf8082fa7a2a9539113d7969e1a4f883be06d97e5ac8acb8bb8a21e6a06facc",
+      "221-an-open-attempt-when-a-loop-starts": "ac25a06d646fe0b48ad13261ae6fc200f4d71b2beb76eac558a3025cd33ba425",
+      "3-behavior": "2af4088b0b03646559fa2b434c598ce1824d0c73b6049a3e529836be9b7479a2",
+      "4-out-of-scope": "d2892f5963266a25e7ba8e71e7469d6c7267f227bdab47388ab9dd635004a361",
+      "5-resolved-decisions": "f372da93b2e8d136251c767453f2582a55434b983a0426b9494049618a50f802",
+      "6-open-for-the-owner": "a161f287913e36008f8daaaa9e504a2b2e5e9b9cf12aa1538e3781b8431242cd",
+      "verification": "37a3b30c5e7aa1956414a7176aeaf19e86f36fcb2665333ed51c0d38d71f80ea"
+    },
+    "sectionHeadings": [
+      "221: An open attempt when a loop starts",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/221-open-attempt-at-a-loops-start/spec.md",
+    "status": "approved",
+    "summary": "Corrects one row of spec 217's scenarios. For a run whose delegation is revoked and that has an attempt with no outcome, the row names `other-run-open` in every case. Spec 083 refuses a loop `live-attempt` before it looks for a spec to build, so that is the answer where the attempt is there when the loop starts. `other-run-open` is the answer where the attempt comes up while the loop runs. No code and no protection changes.\n",
+    "title": "A loop that starts while an attempt has no outcome is refused with live-attempt, also where that attempt's delegation is revoked"
+  },
+  "shardHash": "70bcf4bcc7a652acb961708ff1b20149a576cf67a7d2b80e7bc4f5f36e127749",
+  "specVersion": "1.11.0"
+}

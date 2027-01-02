@@ -1,7 +1,7 @@
 ---
 id: "219-every-author-and-every-finding"
 title: "A delegated decision's judges are compared with every attempt that wrote the content, and a judge's findings about the content bar it whatever acceptance they name"
-status: draft
+status: approved
 implementation: pending
 created: "2027-01-02"
 summary: >
@@ -36,7 +36,7 @@ obligations:
     anchor: "3-3-what-the-bundle-shows"
   - id: "R-4"
     kind: requirement
-    text: "Where a delegated decision is among the decisions and the recorded admission does not follow from the whole bundle but follows from the records before its own entry, the reader answers that it is not reproduced and names the later record, never that it diverges and never success."
+    text: "Where a delegated decision is among the decisions and the recorded admission does not follow from the whole bundle but follows from the records before its own entry, the reader answers that it is not reproduced and names the later record, never that it diverges and never success; it answers the same, naming each erased record, where run records from before that entry were first erased after it and the recorded decision and reasons are exactly those given for some content those records could have had."
     anchor: "3-4-a-record-that-came-in-after-the-admission"
   - id: "V-1"
     kind: verification
@@ -161,6 +161,26 @@ and no divergence. Where it does not give what was recorded, the answer stays `d
 This holds only where a delegated decision is among the decisions. It holds in both
 directions: a later judge's record can also make a decision count that did not.
 
+**A run record that was erased after the admission.** The reader can no longer tell what
+it said, and by section 3.3 it then counts no delegated decision of the bundle. So an
+honest admission would read as `diverged`. The answer is `not reproduced`, and it names
+each such record, where all of this holds:
+
+- The record came in before the admission's entry, and its first tombstone after it.
+- What the cell recorded, decision and reasons, is exactly what the rules give for some
+  content these records could have had. One record can have been an author's session, the
+  acceptance in force, one judge's `no-findings`, or nothing these rules read. What needs
+  more records than were erased is explained by none of them.
+
+Otherwise the answer stays `diverged`. It also stays so where something else was erased: a
+signature line alone, the record of a chain, a decision or its act, or whatever said that
+an artifact was a run record. A record erased before the admission is read as section 3.3
+has it. This is the rule spec 199 section 3.6 has for a change request.
+
+**An `admit` recorded before its evidence came in** reads as `reproduced` once the evidence
+is there, as it does without this spec. That answer says that the whole record supports the
+admission, not that it did when the cell recorded it.
+
 **The order of the entries is the cell's word.** The chain shows that it was not changed
 afterwards. It does not show when a record reached the cell, and a cell could enter a
 finding late.
@@ -200,6 +220,8 @@ Every other condition of spec 170 holds in each row. The words are those of the 
 | The admission was recorded as `admit`, and `findings` came in after it | none; the admission is `not reproduced`, and the finding is named |
 | The same, and a revocation instead of `findings` | the same, and the revocation is named |
 | The `findings` came in before the admission's entry, and `admit` was recorded | none; the admission is `diverged` |
+| `admit` was recorded, and the judge's record was erased after it | none; the admission is `not reproduced`, and the erased record is named |
+| The same, and other `findings` came in before the admission's entry | none; the admission is `diverged` |
 
 ### 3.7 The platform
 
@@ -219,6 +241,8 @@ spec 009 section 3.6a). Section 3.3's sentence is true only of such a cell.
   other content: an earlier one does not count. Such an author is not compared.
 - A host that lies about its own sessions (spec 170 section 3.4 rule 3, accepted on
   2026-12-18).
+- Telling that an `admit` was recorded before its evidence came in (section 3.4). The
+  reader could say it with the same second evaluation; that is for a later spec.
 
 ## 5. Resolved decisions
 
@@ -226,44 +250,33 @@ spec 009 section 3.6a). Section 3.3's sentence is true only of such a cell.
 findings before it looks at a signature, and this keeps it. Cost: an enrolled host can stop a delegate with an
 unsigned record. A person then decides, and the record shows who submitted it.
 
+**2027-01-02 (owner's decision of that date, as recommended).** Sections 3.1 to 3.4 stand as
+written.
+
+- **Every attempt with the same content is an author.** Otherwise a session can judge what
+  it wrote. Cost: one missing session record of such an attempt, or one erased run record
+  anywhere in the bundle, leaves the decision to a person.
+- **Findings bar whatever acceptance they name.** Otherwise running `accept` again sets a
+  finding aside. Cost: a wrong finding cannot be waived for a delegate, and any enrolled
+  host can stop a delegate with one, signed or not.
+- **What was recorded before the decided revision is the cell's word,** and each counted
+  decision says so. The cell compares every author itself when the decision is made. Cost:
+  a cell that has an earlier attempt in its record and fails to compare it is not caught
+  here.
+- **A record that came in after the admission makes it `not reproduced`.** A finding a
+  month after a merge does not show that the cell recorded something wrong. Cost: a cell
+  that enters a finding late gets this milder answer, which is no success and names the
+  finding.
+
+**2027-01-02 (drafting): an erasure after the admission excuses what it can explain.**
+Without this an honest cell reads as having recorded something wrong as soon as somebody
+has a record erased. Cost: a cell that recorded a wrong admission can hide the divergence
+behind such an erasure. It gets `not reproduced` with the erased record named, never a
+pass.
+
 ## 6. Open for the owner
 
-Each item is a point of its own. Items 3 and 4 follow from delegated decisions being
-counted at all, so they stand also where item 1 or 2 is (b).
-
-1. **Every attempt with the same content is an author.**
-   (a) As section 3.1.
-   (b) Only the attempt the registration names, as today.
-   **Recommendation:** (a). With (b), a session can judge what it wrote.
-   **Consequence:** one missing session record of any such attempt leaves the decision to
-   a person. So does one erased run record anywhere in the bundle, as today.
-2. **Findings bar whatever acceptance they name.**
-   (a) As section 3.2.
-   (b) Only findings that name the acceptance in force, as today.
-   **Recommendation:** (a). With (b), running `accept` again sets a finding aside.
-   **Consequence:** a wrong finding cannot be waived for a delegate. Other content or a
-   person's decision is needed. Any enrolled host can stop a delegate with a finding,
-   signed or not, also after the decision was made.
-3. **What was recorded before the decided revision.**
-   (a) The reader counts, and says with each counted decision what is the cell's word.
-   (b) The bundle carries a new member: an unbroken run of the earlier entries, from the
-   first registration with that tree, or the word `none`. Without it no delegated decision
-   counts.
-   **Recommendation:** (a). The cell compares every author itself when the decision is
-   made, and the bundle holds what came in after the decided revision was registered. In
-   (b), `none` is the cell's word as well. So (b) does not catch a cell that hides an
-   attempt. It catches only a cell that has the attempt in its record and failed to
-   compare it.
-   (b) can still be added later.
-   **Consequence:** with (a), such a fault in the cell is not caught here. With (b), the
-   platform builds a new part of the bundle, and nothing counts before that is served.
-4. **A record that came in after the admission.**
-   (a) As section 3.4: `not reproduced`, and the later record is named.
-   (b) `diverged`, as today.
-   **Recommendation:** (a). With (b), a finding that comes in a month after a merge makes a
-   true admission read as if the cell had recorded something wrong.
-   **Consequence:** a cell that enters a finding late, after the admission, is shown with
-   the milder answer. It is still no success, and the finding is named.
+Nothing.
 
 ## Verification
 
