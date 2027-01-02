@@ -99,6 +99,8 @@ pub fn admitted(subject: &str, kind: Kind) -> bool {
         // The attempt's intent is the `prepare-workspace` intent.
         "prepare-workspace" => matches!(kind, Kind::Intent | Kind::Outcome | Kind::Reconciliation),
         "attempt" => matches!(kind, Kind::Outcome | Kind::Reconciliation),
+        // Spec 216 section 3.3: the attempt's own record of its session.
+        crate::launch::SESSION_SUBJECT => kind == Kind::Evidence,
         "acceptance" | "review-verdict" | "review-decision" | "delivery" | "delivery-result"
         | "question-answer" => kind == Kind::Evidence,
         _ => false,
@@ -1174,6 +1176,7 @@ mod tests {
         for (subject, kinds) in [
             ("prepare-workspace", &[Intent, Outcome, Reconciliation][..]),
             ("attempt", &[Outcome, Reconciliation][..]),
+            ("attempt-session", &[Evidence][..]),
             ("acceptance", &[Evidence][..]),
             ("review-verdict", &[Evidence][..]),
             ("review-decision", &[Evidence][..]),
