@@ -1818,6 +1818,8 @@ fn vector(i: usize) -> serde_json::Value {
 }
 
 /// The delegated bundle, and every case that diverges from it.
+/// It shows the form only: its decision names a person as the reviewer, and a
+/// cell's writer names the delegate (spec 184 section 3.3).
 fn vectors() -> (serde_json::Value, serde_json::Value) {
     let (mut all, more) = (vector(1), vector(2));
     let cases = all["cases"].as_array_mut().unwrap();
@@ -2362,4 +2364,126 @@ fn verdicts_are_read_in_the_order_the_scope_recorded_them() {
     let read = admission_inputs(&s.bundle(Hash::of(b"r"), None, vec![])).unwrap();
     let ids: Vec<Hash> = read.verdicts.iter().map(|(id, _)| id.0).collect();
     assert_eq!(ids, recorded);
+}
+
+// ------------------------------------------------------------- spec 184
+
+/// Spec 184 section 3.3: a decision under a delegation names the delegate, so
+/// the bundle that carries one is whole whatever kind its reviewer is, and the
+/// decision counts as none. Under any other policy `via` still fails it whole.
+#[test]
+fn a_decision_that_names_its_delegate_is_read_and_counts_as_none() {
+    let set = delegated_bundle::root_set(&delegated_bundle::owner(), &delegated_bundle::issuer());
+    let (pinned, digest) = (set.verify().unwrap(), set.verify().unwrap().digest);
+    let (on, off) = (policy_v3(true), policy_v3(false));
+    for kind in [
+        PrincipalKind::Runner,
+        PrincipalKind::Service,
+        PrincipalKind::Agent,
+        PrincipalKind::Human,
+    ] {
+        let mut platform = delegated_bundle::Platform::new(delegated_bundle::issuer());
+        let id = platform.grant("sam", "bot-1");
+        let via = delegated_bundle::via(&id, None);
+        let delegate = Principal::new(kind, "bot-1");
+        let mut r = Repo::new(delegated_bundle::issuer(), "kim", None);
+        let claim = r
+            .approval_claim_of(&delegate)
+            .with("via", via.to_value())
+            .unwrap();
+        let decision = r.attest(APPROVAL, claim);
+        // A cell that had counted it.
+        let admission = r.attest(
+            POLICY_EVAL,
+            policy_eval_claim(policy_digest(&on), &[], &Admission::Admit, None),
+        );
+        let mut b = r.bundle(
+            digest,
+            Some(admission),
+            vec![decision],
+            Some(platform.delegations()),
+        );
+        b.artifacts = Some(BTreeMap::new());
+        let v = verify(&b, &pinned, PLATFORM, Some(&on));
+        assert_eq!(v.divergence, None, "{kind:?}");
+        assert_eq!(v.decisions[0].reviewer, delegate);
+        assert_eq!(v.decisions[0].delegation.as_ref(), Some(&via));
+        assert!(
+            matches!(&v.admission, AdmissionCheck::Diverged { recorded, reproduced }
+                if recorded == "admit" && reproduced == "refuse"),
+            "{kind:?}: {:?}",
+            v.admission
+        );
+        for policy in [None, Some(&off)] {
+            let why = verify(&b, &pinned, PLATFORM, policy).divergence.unwrap();
+            assert!(why.ends_with("a decision never does"), "{kind:?}: {why}");
+        }
+    }
+}
+
+/// Spec 184 section 3.10 item 7: a registration names a machine registrant's
+/// kind. Absent is a person; any other word, and the member beside `via`, fail
+/// the bundle whole.
+#[test]
+fn a_registrants_kind_is_read_and_only_a_machines_is_named() {
+    let set = delegated_bundle::root_set(&delegated_bundle::owner(), &delegated_bundle::issuer());
+    let (pinned, digest) = (set.verify().unwrap(), set.verify().unwrap().digest);
+    let policy = AdmissionPolicy {
+        min_approvals: 1,
+        approver_may_not_be_submitter: true,
+        ..AdmissionPolicy::permissive()
+    };
+    for (word, kind) in [
+        (None, PrincipalKind::Human),
+        (Some("service"), PrincipalKind::Service),
+        (Some("runner"), PrincipalKind::Runner),
+    ] {
+        let mut r = Repo::registered(
+            delegated_bundle::issuer(),
+            "ci-1",
+            None,
+            word.map(Value::text),
+        );
+        // The registrant approves its own revision: refused only where the
+        // registration is read as the same principal.
+        let claim = r.approval_claim_of(&Principal::new(kind, "ci-1"));
+        let decision = r.attest(APPROVAL, claim);
+        let admission = r.attest(
+            POLICY_EVAL,
+            policy_eval_claim(policy_digest(&policy), &[], &Admission::Admit, None),
+        );
+        let b = r.bundle(digest, Some(admission), vec![decision], None);
+        assert_eq!(admission_inputs(&b).unwrap().submitter_kind, kind);
+        let v = verify(&b, &pinned, PLATFORM, Some(&policy));
+        assert_eq!(v.divergence, None, "{word:?}");
+        assert!(
+            matches!(&v.admission, AdmissionCheck::Diverged { recorded, reproduced }
+                if recorded == "admit" && reproduced == "refuse"),
+            "{word:?}: {:?}",
+            v.admission
+        );
+    }
+    for word in [
+        Value::text("human"),
+        Value::text("agent"),
+        Value::text("Runner"),
+        Value::Int(1),
+        Value::Null,
+    ] {
+        let r = Repo::registered(delegated_bundle::issuer(), "ci-1", None, Some(word.clone()));
+        let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
+        assert!(
+            why.ends_with("registeredByKind is neither service nor runner"),
+            "{word:?}: {why}"
+        );
+    }
+    let via = delegated_bundle::via(&delegated_bundle::delegation("one"), None);
+    let r = Repo::registered(
+        delegated_bundle::issuer(),
+        "sam",
+        Some(&via),
+        Some(Value::text("runner")),
+    );
+    let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
+    assert!(why.ends_with("registeredByKind stands beside via"), "{why}");
 }
