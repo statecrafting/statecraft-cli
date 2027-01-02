@@ -1,0 +1,88 @@
+{
+  "record": {
+    "amends": [
+      "154-delegated-run-lifecycle"
+    ],
+    "created": "2027-01-01",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "083-loop-driver",
+      "154-delegated-run-lifecycle"
+    ],
+    "id": "217-renewal-and-revocation",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-a-rate-limited-renewal",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "While a delegated attempt runs, a renewal that the cell answers `rate-limited` is asked for again as one it did not answer is, at most once a minute, until the cell signs a block, gives another word, or the lease ends; at the lease's end the attempt is ended `interrupted` with the last word as the reason."
+      },
+      {
+        "anchor": "3-2-a-revoked-delegation",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every verb that receives `delegation-revoked` for a delegation, at a mint, a renewal, a registration or a submission, leaves that word on this host's record for that delegation before it returns, and reports the failure where it cannot."
+      },
+      {
+        "anchor": "3-2-a-revoked-delegation",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Where `loop run` looks for another run of a spec that has not ended, it passes over a run whose delegation has `delegation-revoked` on this host's record and none of whose attempts is without an outcome, as it does over one whose Root has ended; with either condition missing, or a record that does not read, it does not pass over the run."
+      },
+      {
+        "anchor": "3-3-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No attempt of a spec is started while another attempt of it is alive on this host; the cell's lease between hosts, the stop of a loop under the revoked delegation itself, a mint answered `rate-limited`, and a renewal that a submitting verb asks for are as spec 154 has them."
+      },
+      {
+        "anchor": "3-4-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/lease.rs",
+          "crates/statecraft-cli/src/attempt_chain.rs",
+          "crates/statecraft-cli/src/loop_run.rs",
+          "crates/statecraft-cli/tests/delegated_run.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.4's table gives the result that row names, against a scripted cell."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "11702f00437b82a30021509bc40ed80f7dd930016a7072ebf6d1fb278bda598e",
+      "2-territory": "9c6b4e0aa8ff6f6bbb88e871d76a5934673ea10756166b3810679ebe2b60089c",
+      "217-a-limited-renewal-is-asked-again-and-a-revoked-run-is-over": "475427581f51ba4ca82b90d4851c601796a7652418ee092b1f4d203fb1f1a9b1",
+      "3-1-a-rate-limited-renewal": "3d3ce4c93cdf9ee60c24731d7a208a232cdbeb0e179d3c5b6b6d942633681dbc",
+      "3-2-a-revoked-delegation": "a812212e801d419af44682904004fa83d49d888e085327db85bf8d932a0459f7",
+      "3-3-what-does-not-change": "4dfdc1c41b7611eee565691578fb15f03cc2c1ae0955bef2357a6d305bdec4df",
+      "3-4-scenarios": "727122e2562adbdeca407f7a49d6aadf2dbba6fb7d2c50f7d527cdf7ebe094bb",
+      "3-behavior": "515b57513ab6f7ab159546294980bb90d2202fab4dee2f6622ea62cfbcce7361",
+      "4-out-of-scope": "db3528d11caada47b28736bab0653095c50058d7c6c4a2315b339a200a96dffa",
+      "5-resolved-decisions": "84ec622fad3faf3a26b6e9708a4f20b526ed9ac220c921da4b1572d030b3f010",
+      "6-open-for-the-owner": "9b6fbf912009c1063ec21471a52a006b3007b55455a74c4d191f6312d53bce30",
+      "verification": "9389c6545dfd522e61fe62115d8b34dc7f0a56b5d44e5cd53e2a5b7538e897fb"
+    },
+    "sectionHeadings": [
+      "217: A limited renewal is asked again, and a revoked run is over",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 A rate-limited renewal",
+      "3.2 A revoked delegation",
+      "3.3 What does not change",
+      "3.4 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/217-renewal-and-revocation/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 154 in two places. Its supervisor asks for no further renewal once the cell has answered one `rate-limited`, so an attempt that is doing well ends with its lease although the bound lifts within the hour. It now asks again, at most once a minute, until the lease ends. And its loop stops at any other run of the spec that has not ended, except one whose Root has ended, so a run under a revoked delegation holds up a loop under a new one for up to a week. Such a run now counts as ended, once this host has the cell's word and no attempt of the run is alive.\n",
+    "title": "A renewal the cell answers rate-limited is asked for again, and a run whose delegation is revoked no longer holds up a loop"
+  },
+  "shardHash": "805c3b81c67d5670010000f90fde8b5e6235723cb90a2e95741e244740501c8e",
+  "specVersion": "1.11.0"
+}
