@@ -23,7 +23,7 @@
       }
     ],
     "id": "219-every-author-and-every-finding",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-every-author",
@@ -100,6 +100,6 @@
     "summary": "Amends spec 170 in two places where it reads too little. It compares the judges with the one attempt the registration names, although two attempts can have written the same content, so the first one's session could judge its own work. And it reads only findings that name the acceptance in force, so accepting the same content again sets an earlier judge's findings aside. Every attempt with an acceptance of the tree is now an author, and every finding about the tree bars. What the cell recorded before it registered the decided revision is not in the bundle, and the reader says so with each delegated decision it counts.\n",
     "title": "A delegated decision's judges are compared with every attempt that wrote the content, and a judge's findings about the content bar it whatever acceptance they name"
   },
-  "shardHash": "c8c0cd1cc4bc2c9eb8df808897ced2f7f64d944176279240094f2bb730add186",
+  "shardHash": "ffd9638c4d2ffbaffc8baa170e5286ca10f558615e9728344ccdab844ff0a2c8",
   "specVersion": "1.11.0"
 }
