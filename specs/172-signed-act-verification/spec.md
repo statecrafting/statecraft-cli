@@ -655,6 +655,9 @@ link name preset version 1 or 2, a label on the same modes. Any other refuses
 the link whole. Its third shared vector, `policy-preset-v2.json`, is copied
 byte for byte; the two before it are unchanged.
 
+**2027-01-02: five more kinds are read.** Two `change.*`, three `host.*`; like `admission.set`, the
+owner's alone and in no preset.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 8 are answered in section 5 and kept as written.
