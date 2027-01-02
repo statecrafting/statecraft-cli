@@ -32,7 +32,7 @@ obligations:
     anchor: "3-1-every-acceptance-of-the-content"
   - id: "R-2"
     kind: requirement
-    text: "An attempt is one host's: records with the same run and attempt that another host signed are another attempt's, in the reader and in the gate of spec 218; an attempt's acceptance in force is the one with the highest number in its id among those its host's verifying signature covers, and no other acceptance replaces one; the deciding attempt is compared with the authors by run and attempt alone, whatever host either names."
+    text: "An attempt is one host's: records with the same run and attempt that another host signed are another attempt's, in the reader and in the gate of spec 218; an attempt's acceptance in force is the one with the highest number in its id among those that its host alone signed, and only such a one replaces another; where section 3.2 leaves open which is last, none is in force and none is replaced; the deciding attempt is compared with the authors by run and attempt alone, whatever host either names."
     anchor: "3-2-whose-attempt-and-which-acceptance-is-in-force"
   - id: "R-3"
     kind: requirement
@@ -44,7 +44,7 @@ obligations:
     anchor: "3-4-a-record-that-is-lost"
   - id: "R-5"
     kind: requirement
-    text: "As evidence for a delegated decision, a record's signer is the one host whose qualifying keys signed it, asked of every signature line and not of the best one alone; where the qualifying keys of two hosts signed it, it is signed by nobody, whichever line stands first, and such an acceptance is not passed over beside a signed one with the same run and attempt."
+    text: "As evidence for a delegated decision, a record's signer is the one host whose qualifying keys signed it, asked of every signature line and not of the best one alone; where the qualifying keys of two hosts signed it, it is signed by nobody, whichever line stands first, and such an acceptance is not passed over beside a signed one with the same run and attempt; for an attempt that either host has with its run and attempt it replaces none, and none is in force unless its number is lower than that of the attempt's last one."
     anchor: "3-2-whose-attempt-and-which-acceptance-is-in-force"
   - id: "R-6"
     kind: requirement
@@ -116,13 +116,20 @@ since it may be the work of either.
   section 3.5) is asked. Spec 204 section 3.4 answers with the best line, and keeps doing so
   for what `hosted decision` reports; its section 3.5 no longer rests on that one line. Lines
   of one host, by one key or by two, are that host's.
-- **In force** is an attempt's last acceptance that its host's signature covers. One without
-  such a signature, or that another host signed, replaces none.
+- **In force** is an attempt's last acceptance that its host alone signed. One without a
+  verifying signature, or that only another host signed, changes nothing for the attempt.
 - **The number in its id says which is last.** The host counts it up within the run. Neither
   the order of arrival at the cell nor the record's own time is read for it.
 - **Two that share the highest number** and differ leave open which is last. Then none of that
   attempt is in force, and no decision rests on either. Each that names the candidate's tree
   makes an author, and so does one that names no tree and was submitted for a revision of it.
+- **One without a number** leaves it open too. While an attempt has one, whether its host alone
+  or a second host too signed it, none of its acceptances is in force, and none counts as
+  replaced for section 3.1.
+- **One that the keys of two hosts signed** is asked of the attempt that each of these hosts has
+  with its run and attempt. Where its number is not lower than that of such an attempt's last
+  one, none of that attempt is in force, and no decision rests on one. It takes no author away:
+  for section 3.1 it replaces none. An attempt of a host that did not sign it is not touched.
 
 **The deciding attempt is compared by run and attempt alone,** whatever host either names.
 This is stricter than the definition above, and the cell does the same.
@@ -202,7 +209,13 @@ names.
 | The same, where the later one is its own host's and unsigned | none, `same-session` |
 | Two hosts' keys signed the other attempt's acceptance of this tree, in either order, the judge in any session | none, `authoring-record-unsigned` |
 | The same, and the other attempt has a signed acceptance of this tree too | none, `authoring-record-unsigned` |
-| The same two signatures on a later acceptance that names other content | it replaces none |
+| The other attempt's acceptance of this tree, and a later one of other content that two hosts' keys signed | it stays an author |
+| The other attempt's last acceptance names no tree and was submitted for a revision of this tree, and its host and another signed a later one of other content, the judge in its session | none, `same-session` |
+| The same, where the later one is its own host's, and one more has no number, signed by its host alone or by two | none, `same-session` |
+| The attempt the registration names has a later acceptance of other content that its host and another signed | none: no acceptance is in force |
+| The same, where that acceptance has a lower number | counts |
+| The same, where it is a later one that two other hosts signed | counts |
+| The attempt the registration names has an acceptance without a number, alone or beside others, signed by its host alone or by two | none: no acceptance is in force |
 | The same two signatures on an author's `attempt-session` record | none, `authoring-record-unsigned` |
 | The same two signatures on the judge's `no-findings` | none, `evidence-unsigned` |
 | The same two signatures on `findings` about this tree | none, `judge-findings` |
@@ -251,6 +264,12 @@ name by chance, a person decides.
 line, or the better one, would let the order of two lines say who wrote the content. Cost: any
 enrolled host can stop delegates on a content by signing its acceptance. It can do that with
 an unsigned record already, and a person then decides.
+
+**2027-01-02 (drafting): a later acceptance that two hosts signed puts none in force.** Passed
+over, it would let a decision rest on an acceptance that its own host has replaced. Taken as
+the last one, it would let a second host say that an author is none. So it does neither. Cost:
+an enrolled host that adds its signature to another host's acceptance stops that attempt from
+being cited. It can only cause refusals, and a person then decides.
 
 **2027-01-02 (drafting): a lost `attempt-session` record that nobody can place stops nothing.**
 It is submitted for the commit the attempt started from, so it can be of any attempt. Cost:
