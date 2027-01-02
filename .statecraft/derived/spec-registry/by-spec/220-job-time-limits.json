@@ -1,0 +1,79 @@
+{
+  "record": {
+    "amends": [
+      "058-ci-throughput-profile"
+    ],
+    "created": "2027-01-02",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "058-ci-throughput-profile",
+      "061-review-call-stall",
+      "159-runner-listener-environment-failure"
+    ],
+    "id": "220-job-time-limits",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-code-job",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The rendered code job has timeout-minutes 120, or the value of the setup parameter ci.code.timeout_minutes, a whole number from 5 to 360; any other value refuses the plan, and so does the parameter beside an external ci.code."
+      },
+      {
+        "anchor": "3-2-the-other-jobs",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every other job of the rendered CI workflow that runs steps has timeout-minutes 20, with no parameter, review-exception only once it is measured that the wait for its approval does not count; a job that calls a reusable workflow has none."
+      },
+      {
+        "anchor": "3-3-what-ci-gate-reads",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "ci-gate blocks when a job that is required for the event ended cancelled or timed_out, for each job that has a limit and on every event, and never reads such a result as a skip that the rules admit."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs"
+        ],
+        "kind": "verification",
+        "text": "Rendered revision 56 has the limit of section 3.1 or 3.2 on each job with steps and none on a job that calls a workflow; the parameter's bounds and its refusals hold; ci-gate blocks on cancelled and on timed_out for each limited job; revision 55 rebuilds from revision 56 by exact string swaps."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "668d42eb35383eec8e1c9a3e5e197ffe6559e73b9401239778564713fcdeb513",
+      "2-territory": "11f85c4d65b96af9912d641a80cb1db69dba1c8d4d4f6f5b322962022d219cce",
+      "220-ci-jobs-end-by-a-time-limit": "9039e31a33225b3e30b75707e7b522d706624a5e6175240d65a211ce0219811f",
+      "3-1-the-code-job": "409304c5ddbda661c250fc66eaa5857492c29e5b9f85b745a7490a82caa51610",
+      "3-2-the-other-jobs": "57a8ad414769d721bd68eaf92a4a88c98c9f053eda5386f33a17c2ab45d1528c",
+      "3-3-what-ci-gate-reads": "19d18c564c766e011f726b1cd0ae0f13ddb1d72b7608c06da82976fc6f07a9f4",
+      "3-4-the-revision-and-the-upgrade": "97d4d1f312f9e75dd15ef4281b2056d2071e97bfff9911a91c86088353917f4d",
+      "3-behavior": "5e483f32831392d8ba4495a60f8d86c4551b0dc93b0b7fafaf1b59d5c5560d73",
+      "4-out-of-scope": "052ea224c8c666a1ab205b678e2a8b05ff561165b1e2c4217b8e8c228b402c1b",
+      "5-resolved-decisions": "1a5c6c244ce161dffd0a977f34fd76407640f19d9310fa315827420c01ef78ca",
+      "6-open-for-the-owner": "1785510938255e4e464338f69df2c7d301ea073943b5745895a78244eebf2bd5",
+      "verification": "63c56b5b14a7d4cbcea4c2dd1fd7d4bb0ec05d727822218876bdb5a68499225d"
+    },
+    "sectionHeadings": [
+      "220: CI jobs end by a time limit",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The code job",
+      "3.2 The other jobs",
+      "3.3 What ci-gate reads",
+      "3.4 The revision and the upgrade",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/220-job-time-limits/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 058's workflow. Only the AI review's job has a time limit today, so a job that hangs runs until GitHub ends it after six hours, and holds a self-hosted runner for as long. Revision 56 gives the code job 120 minutes, which a project can change with a setup parameter, and the profile's other jobs 20. A job that the limit ended is a failure at ci-gate and never a skip.\n",
+    "title": "Setup profile revision 56: every job of the CI workflow ends by a time limit, and a job that the limit ended is red in ci-gate"
+  },
+  "shardHash": "4eafc4772c28415bc13bf8a114d4e82f595528ce6758efd247bdad95f948555a",
+  "specVersion": "1.11.0"
+}
