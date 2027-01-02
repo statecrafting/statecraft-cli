@@ -169,9 +169,10 @@ is for: two attempts of one spec are never alive at once.
 
 **2027-01-02 (implementation): a renewal's answer keeps the word itself.** The thread
 that asks for the renewal writes `delegation-revoked` before it hands the answer on, so
-the word is kept also where the attempt ended while the cell answered. The word is kept
-once for a delegation, however often the cell gives it. The cost is that such a write may
-come after the attempt's outcome is recorded.
+the word is kept also where the attempt ended while the cell answered. One line for a
+delegation is the rule. Two requests answered at the same moment may each write it, and a
+second line changes nothing. The cost is that such a write may come after the attempt's
+outcome is recorded.
 
 ## 6. Open for the owner
 
