@@ -1145,6 +1145,51 @@ fn host_signature_lines_ride_beside_their_records_and_the_segment_is_signed() {
     nothing_leaked(&f, &[&out]);
 }
 
+/// Spec 216 section 3.3: an attempt's record of its session goes to the cell,
+/// signed, for the attempt's base. The outcome that names the same session
+/// holds a local path and stays here.
+#[test]
+fn the_record_of_a_session_is_sent_where_the_outcome_stays() {
+    let f = Fixture::new(&Script::default());
+    assert_eq!(f.run(&["host", "key", "init"]).status.code(), Some(0));
+    let signer = Arc::new(statecraft_cli::host_key::HostSigner::new(Some(
+        f.user.path().join(".statecraft-host"),
+    )));
+    let (mut chain, _) = Chain::open(&f.home(), f.root.path()).unwrap();
+    chain.sign_with(Some(signer));
+    f.intent(&mut chain, 1, false);
+    let session = json!({"adapter": "claude-code", "model": "m", "session": "s-1"});
+    let at = "2026-12-10T00:00:00Z";
+    assert!(statecraft_cli::launch::record_session(
+        &mut chain, RUN, 1, &session, at
+    ));
+    let detail = json!({
+        "providerSession": session,
+        "settings": f.home().join("settings.json").display().to_string(),
+    });
+    f.append(&mut chain, Kind::Outcome, 1, "attempt", None, detail);
+    drop(chain);
+
+    let (code, planned, _) = f.submit(&["--plan"]);
+    assert_eq!(code, 0, "{planned}");
+    assert_eq!(
+        planned["plan"]["withheldCounts"],
+        json!([{"count": 1, "reason": "local-path"}])
+    );
+    let (code, report, out) = f.submit(&[]);
+    assert_eq!(code, 0, "{report}");
+    let sent = f.requests(SUBMISSIONS);
+    let sent = parts(&sent[0]);
+    let own = &f.lines()[1];
+    let at = sent.iter().position(|p| p == own).unwrap();
+    let signature = HostSignatureLine::parse(&sent[at + 1]).unwrap();
+    assert_eq!(hex(&signature.payload_digest), sha256(own));
+    let record: Value = serde_json::from_slice(own).unwrap();
+    assert_eq!(record["payload"]["subject"], "attempt-session");
+    assert_eq!(record["payload"]["detail"], session);
+    nothing_leaked(&f, &[&out]);
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

@@ -1280,7 +1280,8 @@ fn via_own_records_wait_for_the_revision() {
     let (code, answer) = submit_records(&f, &["--run", &run]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(answer["outcome"], "nothing-to-submit");
-    assert_eq!(withheld(&answer, "candidate-not-registered"), 1, "{answer}");
+    // The answer, and the attempt's record of its session.
+    assert_eq!(withheld(&answer, "candidate-not-registered"), 2, "{answer}");
     assert_eq!(after_mints(&cell).len(), 0);
 
     std::fs::write(f.bin.path().join("suite"), "true").unwrap();
@@ -1298,7 +1299,27 @@ fn via_own_records_wait_for_the_revision() {
         .collect();
     assert_eq!(bodies.len(), 2, "{bodies:?}");
     assert!(bodies[0].get("base").is_some() && bodies[1].get("base").is_none());
-    assert_eq!(of_path(&asked, SUBMISSIONS).len(), 3);
+    let submissions = of_path(&asked, SUBMISSIONS);
+    assert_eq!(submissions.len(), 3);
+
+    // Spec 216 section 3.3: the record of the session is sent once, as the
+    // launch wrote it, beside the line by which the host's key signed it.
+    let lines: Vec<String> = submissions
+        .iter()
+        .flat_map(|r| {
+            let body = String::from_utf8_lossy(&r.body).into_owned();
+            body.lines().map(str::to_string).collect::<Vec<_>>()
+        })
+        .collect();
+    let read = |l: &String| serde_json::from_str::<Value>(l).ok();
+    let own: Vec<&String> = lines
+        .iter()
+        .filter(|l| read(l).is_some_and(|v| v["payload"]["subject"] == "attempt-session"))
+        .collect();
+    let [own] = own[..] else { panic!("{own:?}") };
+    let digest = statecraft_hosted::sha256_hex(own.as_bytes());
+    let signed = |l: &String| read(l).is_some_and(|v| v["payload_digest"] == json!(digest));
+    assert!(lines.iter().any(signed), "{digest}");
 }
 
 /// What can no longer go under its chain goes by the person's own sign-in, and
@@ -1349,7 +1370,8 @@ fn expiry_and_revocation_leave_the_persons_own_sign_in() {
         let asked = after_mints(&cell)[before..].to_vec();
         let submissions = of_path(&asked, SUBMISSIONS);
         let by_person = |r: &&&Request| r.header(CHAIN).is_none();
-        assert_eq!(submissions.iter().filter(by_person).count(), 1, "{case}");
+        // The acceptance for the candidate, and the session for the base.
+        assert_eq!(submissions.iter().filter(by_person).count(), 2, "{case}");
         for request in &asked {
             if request.header(CHAIN).is_some() {
                 presented(request);
@@ -1374,7 +1396,8 @@ fn expiry_and_revocation_leave_the_persons_own_sign_in() {
         subjects.sort();
         subjects.dedup();
         assert_eq!(subjects.len(), registered, "{case}");
-        let expected = if case == "followed" { 2 } else { 1 };
+        // For each attempt, its candidate's records and its own.
+        let expected = if case == "followed" { 4 } else { 2 };
         assert_eq!(submissions.len(), expected, "{case}");
     }
 }
@@ -1793,10 +1816,11 @@ fn via_part_that_failed_is_sent_again_as_it_was() {
     let (code, answer) = submit_records(&f, &["--run", &run]);
     assert_eq!(code, 0, "{answer}");
     let again = after_mints(&cell)[asked.len()..].to_vec();
-    let again = of_path(&again, SUBMISSIONS)[0].clone();
     let key = |r: &Request| r.header("Idempotency-Key").unwrap().to_string();
-    assert_eq!(key(&again), key(&failed));
-    assert!(again.body == failed.body);
+    // The groups go in the order of their first record still to be sent, so
+    // the candidate's may now come before it.
+    let same = |r: &&&Request| key(r) == key(&failed) && r.body == failed.body;
+    assert_eq!(of_path(&again, SUBMISSIONS).iter().filter(same).count(), 1);
     assert_eq!(of_path(&after_mints(&cell), &revisions()).len(), 2);
 }
 

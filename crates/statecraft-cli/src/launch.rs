@@ -2123,6 +2123,13 @@ pub fn launch_attempt(
         "model": model,
         "session": execution.session_id,
     });
+    record_session(
+        &mut chain,
+        &run_id,
+        session.attempt,
+        &detail["providerSession"],
+        &now(),
+    );
     // Spec 080 section 3.7: the record states the budget, the time used and
     // the time spent waiting on questions, which the budget did not count.
     // The time used is read as section 5 of 2026-12-03 says; the wait is
@@ -2504,6 +2511,40 @@ pub fn record_census<E>(
         return false;
     };
     statecraft_run::socket_census::record(chain, run_id, attempt, detail, timestamp).is_ok()
+}
+
+/// The subject of an attempt's own record of its session (spec 216 section
+/// 3.3).
+pub const SESSION_SUBJECT: &str = "attempt-session";
+
+/// Append the attempt's own record of its provider session (spec 216 section
+/// 3.3), when the session reported an identity: `provider` is the outcome's
+/// `providerSession`, so the record holds no path and no text of the session.
+///
+/// A chain that refuses this append refuses the outcome's that follows, and
+/// that failure is the one reported.
+pub fn record_session(
+    chain: &mut statecraft_run::record::Chain,
+    run_id: &str,
+    attempt: u32,
+    provider: &serde_json::Value,
+    timestamp: &str,
+) -> bool {
+    use statecraft_run::record::{Entry, Identity, Kind};
+    if provider["session"].as_str().is_none_or(str::is_empty) {
+        return false;
+    }
+    let entry = Entry {
+        kind: Kind::Evidence,
+        run_id: run_id.to_string(),
+        attempt,
+        subject: SESSION_SUBJECT.to_string(),
+        idempotency_key: None,
+        detail: provider.clone(),
+        effect_id: Identity::Absent,
+    };
+    let id = format!("{run_id}/{attempt}/{SESSION_SUBJECT}");
+    chain.append(&id, timestamp, &entry).is_ok()
 }
 
 /// How often a supervisor reads the halt requests queued for it (spec 050
@@ -3191,6 +3232,29 @@ impl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 216 section 3.3: a session that reported no identity has no
+    /// record of its own.
+    #[test]
+    fn a_session_with_no_identity_is_not_recorded() {
+        let (home, target) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (mut chain, _) =
+            statecraft_run::record::Chain::open(home.path(), target.path()).unwrap();
+        let at = "2027-01-02T00:00:00Z";
+        for (session, recorded) in [
+            (serde_json::Value::Null, false),
+            (serde_json::json!(""), false),
+            (serde_json::json!("s-1"), true),
+        ] {
+            let provider = serde_json::json!({"adapter": "a", "model": null, "session": session});
+            assert_eq!(record_session(&mut chain, "r", 1, &provider, at), recorded);
+        }
+        let [only] = &chain.entries()[..] else {
+            panic!("{:?}", chain.entries());
+        };
+        assert_eq!(only.subject, SESSION_SUBJECT);
+        assert_eq!(only.detail["session"], "s-1");
+    }
     use statecraft_adapter::capabilities::AdapterCapabilities;
 
     fn payload(response: &Response) -> serde_json::Value {

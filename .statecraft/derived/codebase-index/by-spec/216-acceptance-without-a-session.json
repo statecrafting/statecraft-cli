@@ -12,10 +12,47 @@
       "170-admission-policy-v3",
       "204-host-key-enrolled-by-act"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-envelope/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-envelope/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "specId": "216-acceptance-without-a-session",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "97d0521d5cf6dcfa1423a68649a6db10ee6115bfb7b7dceac31e8c29dc343706"
+  "shardHash": "7aad88239f5c38e2579b6407be2188223a1d3de2e925137c040ce8d3868b86bb"
 }

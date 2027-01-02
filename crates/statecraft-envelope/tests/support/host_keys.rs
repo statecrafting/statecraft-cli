@@ -264,7 +264,7 @@ fn revocation(key: &str, tenant: &str, since: i64) -> FactEnvelope {
 }
 
 /// The claim of an artifact whose kept bytes are `bytes`.
-fn artifact(evidence: &str, bytes: &[u8]) -> Value {
+pub(super) fn artifact(evidence: &str, bytes: &[u8]) -> Value {
     let reference = map(vec![
         ("evidence_type", Value::text(evidence)),
         ("construction", Value::text("file-bytes-sha256")),

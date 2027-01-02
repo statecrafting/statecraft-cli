@@ -2,7 +2,7 @@
 id: "216-acceptance-without-a-session"
 title: "The acceptance record behind a delegated decision is judged by its host's signature and its tree and need not name a session, and the authoring attempt's session gets a record that can be sent"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-01"
 summary: >
   Amends specs 170 and 123. Spec 170 section 3.4 has every record of the evidence name the
@@ -18,6 +18,11 @@ summary: >
 amends:
   - "123-run-record-submission"
   - "170-admission-policy-v3"
+extends:
+  # Section 3.1 in the evaluator, and the record of section 3.3 in the reader.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # Section 3.3: the launch writes the record and `hosted submit-records` sends it.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "082-judges-and-decision"
@@ -234,6 +239,12 @@ written. The answer does not ratify the draft.
 - **Not chosen:** `accept` records an id of its own process, which is compared. That
   id is new at every `accept`, so it always differs from the authoring session's and
   the comparison can never fail. It would read as proof and be none.
+
+**2027-01-02 (implementation): an authoring session that is not clear is none.** Two
+`attempt-session` records of one attempt that name different sessions, or that different
+hosts signed, supply none, and the decision counts as none,
+`authoring-session-unrecorded`. Section 3.3 has the launch write one, so a second is not
+the launch's. The cost is that a second record takes a decision out of the count.
 
 ## 6. Open for the owner
 

@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use statecraft_review::verdict::{
     Finding, Independence, Party, Reason, Severity, Verdict, Word, finding_id,
 };
-use statecraft_run::record::Chain;
+use statecraft_run::record::{Chain, Kind};
 use statecraft_run::review::{self, VERDICT_SUBJECT, VerdictRecord};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -492,6 +492,25 @@ fn a_judge_session_returns_a_verdict_bound_to_the_candidate() {
     );
     assert_eq!(v.detail.independence, Some(Independence::SeparateModel));
     assert_eq!(v.detail.cost, Some(json!({"usd": 0.01})));
+    // Spec 216 section 3.3: the builder's attempt recorded its own session
+    // before its outcome, as the outcome states it and with nothing more.
+    let entries = f.chain().entries();
+    let own: Vec<usize> = (0..entries.len())
+        .filter(|i| entries[*i].subject == "attempt-session")
+        .collect();
+    let [own] = own[..] else { panic!("{own:?}") };
+    let outcome = entries
+        .iter()
+        .position(|e| e.kind == Kind::Outcome && e.subject == "attempt")
+        .unwrap();
+    assert!(own < outcome);
+    assert_eq!(entries[own].kind, Kind::Evidence);
+    assert_eq!(
+        entries[own].detail,
+        entries[outcome].detail["providerSession"]
+    );
+    let members = entries[own].detail.as_object().unwrap();
+    assert!(members.keys().eq(["adapter", "model", "session"]));
     let names: Vec<&str> = v.detail.inputs.keys().map(String::as_str).collect();
     assert_eq!(
         names,

@@ -649,7 +649,7 @@ fn expiry_is_inclusive_and_revocation_counts() {
 #[test]
 fn authoring_evidence_must_be_present_bound_and_signed() {
     changed("evidence", "no-candidate", |f| f.evidence.tree = None);
-    changed("evidence", "no-authoring-record", |f| {
+    changed("evidence", "authoring-session-unrecorded", |f| {
         f.evidence.authoring = None
     });
     changed("evidence", "authoring-record-mismatch", |f| {
@@ -663,9 +663,10 @@ fn authoring_evidence_must_be_present_bound_and_signed() {
     });
 }
 
-/// R-4: acceptance must accept this exact tree and establish a different recorded session.
+/// R-4: acceptance must accept this exact tree. Spec 216 section 3.1: none is
+/// asked for its session, and one it names is compared with nothing.
 #[test]
-fn acceptance_must_be_bound_and_independent() {
+fn acceptance_must_be_bound_and_names_no_session() {
     changed("evidence", "no-acceptance", |f| {
         f.evidence.acceptance = None
     });
@@ -675,12 +676,11 @@ fn acceptance_must_be_bound_and_independent() {
     changed("evidence", "acceptance-tree-mismatch", |f| {
         f.acceptance().tree.as_mut().unwrap().format = "sha1".into();
     });
-    changed("evidence", "evidence-session-unrecorded", |f| {
-        f.acceptance().origin.session.session = None
-    });
-    changed("evidence", "same-session", |f| {
-        f.acceptance().origin.session.session = Some("authoring-session".into());
-    });
+    for session in [None, Some("authoring-session".to_string())] {
+        changed("chain", "root-record-not-pinned", |f| {
+            f.acceptance().origin.session.session = session
+        });
+    }
 }
 
 /// R-4: host records need that host's key; only hostless cell records qualify by issuer.
