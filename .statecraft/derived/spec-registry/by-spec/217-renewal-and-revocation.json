@@ -10,8 +10,18 @@
       "083-loop-driver",
       "154-delegated-run-lifecycle"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "217-renewal-and-revocation",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-a-rate-limited-renewal",
@@ -53,14 +63,14 @@
     "sectionDigests": {
       "1-purpose": "11702f00437b82a30021509bc40ed80f7dd930016a7072ebf6d1fb278bda598e",
       "2-territory": "9c6b4e0aa8ff6f6bbb88e871d76a5934673ea10756166b3810679ebe2b60089c",
-      "217-a-limited-renewal-is-asked-again-and-a-revoked-run-is-over": "475427581f51ba4ca82b90d4851c601796a7652418ee092b1f4d203fb1f1a9b1",
+      "217-a-limited-renewal-is-asked-again-and-a-revoked-run-is-over": "d874993633adbe19e844fd76a9a82d85355b587cb76d2df2242809623263a4b0",
       "3-1-a-rate-limited-renewal": "3d3ce4c93cdf9ee60c24731d7a208a232cdbeb0e179d3c5b6b6d942633681dbc",
       "3-2-a-revoked-delegation": "a812212e801d419af44682904004fa83d49d888e085327db85bf8d932a0459f7",
       "3-3-what-does-not-change": "4dfdc1c41b7611eee565691578fb15f03cc2c1ae0955bef2357a6d305bdec4df",
       "3-4-scenarios": "727122e2562adbdeca407f7a49d6aadf2dbba6fb7d2c50f7d527cdf7ebe094bb",
       "3-behavior": "515b57513ab6f7ab159546294980bb90d2202fab4dee2f6622ea62cfbcce7361",
       "4-out-of-scope": "db3528d11caada47b28736bab0653095c50058d7c6c4a2315b339a200a96dffa",
-      "5-resolved-decisions": "84ec622fad3faf3a26b6e9708a4f20b526ed9ac220c921da4b1572d030b3f010",
+      "5-resolved-decisions": "612154eb917c7aac1c4788a5b9b3c5de816847d5bbfcb9f2b3350ddde3d80b8f",
       "6-open-for-the-owner": "9b6fbf912009c1063ec21471a52a006b3007b55455a74c4d191f6312d53bce30",
       "verification": "9389c6545dfd522e61fe62115d8b34dc7f0a56b5d44e5cd53e2a5b7538e897fb"
     },
@@ -83,6 +93,6 @@
     "summary": "Amends spec 154 in two places. Its supervisor asks for no further renewal once the cell has answered one `rate-limited`, so an attempt that is doing well ends with its lease although the bound lifts within the hour. It now asks again, at most once a minute, until the lease ends. And its loop stops at any other run of the spec that has not ended, except one whose Root has ended, so a run under a revoked delegation holds up a loop under a new one for up to a week. Such a run now counts as ended, once this host has the cell's word and no attempt of the run is alive.\n",
     "title": "A renewal the cell answers rate-limited is asked for again, and a run whose delegation is revoked no longer holds up a loop"
   },
-  "shardHash": "f9f9054cff0a1ebe1bfb0f13e879cc2d59dd1cc36621a92fa8151a4f19a36470",
+  "shardHash": "3e4ee3b02a0fca7668ccd7cf1c712065f51ad88c79bd628546b4821ddea6a101",
   "specVersion": "1.11.0"
 }

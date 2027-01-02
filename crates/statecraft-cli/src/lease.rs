@@ -6,21 +6,21 @@
 //! answer holds up neither an operator's stop nor the budget. Its answer is
 //! taken, and its chain's file written, by the supervisor's poll.
 
-use crate::delegated::{CHAIN_FILE, NoBlock, Renewer};
+use crate::delegated::{CHAIN_FILE, NoBlock, REVOKED, Renewer};
 use crate::execution_block::Block;
 use serde_json::{Value, json};
 use statecraft_hosted::executions::HUB_REQUIRED;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-/// Section 3.10 rule 3: one that is not answered is asked again at most once
-/// a minute.
+/// Section 3.10 rule 3 and spec 217 section 3.1: one that is not answered, or
+/// answered `rate-limited`, is asked again at most once a minute.
 const AGAIN_MS: u64 = 60_000;
 
 pub(crate) const EXPIRED: &str = "delegation-expired";
 /// The detail of [`EXPIRED`] where no answer of the cell's said so.
 pub(crate) const LAPSED: &str = "the lease ended and no block follows it";
-const REVOKED: &str = "delegation-revoked";
+const LIMITED: &str = "rate-limited";
 const UNSIGNED: &str = "request-not-sent";
 
 /// Milliseconds since the Unix epoch, which a block's times are in.
@@ -98,8 +98,10 @@ impl Schedule {
     }
 
     fn refused(&mut self, no: NoBlock, now: u64) {
-        // Section 3.10 rule 3: only what was not answered is asked again.
-        let again = no.0 == HUB_REQUIRED || no.0 == UNSIGNED;
+        // Section 3.10 rule 3: what was not answered is asked again. So is
+        // what the cell's bound refused, which lifts within the hour (spec 217
+        // section 3.1).
+        let again = [HUB_REQUIRED, UNSIGNED, LIMITED].contains(&no.0.as_str());
         self.ask_at = again.then(|| now.saturating_add(AGAIN_MS));
         self.revoked = no.0 == REVOKED;
         self.last = Some(no);
@@ -112,6 +114,8 @@ pub struct Lease {
     block: Block,
     schedule: Schedule,
     asking: Option<Receiver<Result<Block, NoBlock>>>,
+    /// The product home, where the cell's word that ends the delegation is kept.
+    home: PathBuf,
     /// Where the chains' files are.
     records: PathBuf,
     renewals: Vec<Value>,
@@ -122,12 +126,13 @@ pub struct Lease {
 impl Lease {
     /// The lease `block` gives, whose chain is kept in `records`.
     #[must_use]
-    pub fn new(renewer: Renewer, block: Block, records: PathBuf) -> Self {
+    pub fn new(renewer: Renewer, block: Block, home: PathBuf, records: PathBuf) -> Self {
         Self {
             schedule: Schedule::of(&block),
             renewer,
             block,
             asking: None,
+            home,
             records,
             renewals: Vec::new(),
             wrote: Vec::new(),
@@ -156,10 +161,14 @@ impl Lease {
 
     fn ask(&mut self) {
         let (send, receive) = channel();
-        let renewer = self.renewer.clone();
+        let (renewer, home) = (self.renewer.clone(), self.home.clone());
         // Once the attempt has ended nobody receives, and the answer is lost:
-        // the next renewal is answered with the block it gave.
-        std::thread::spawn(move || drop(send.send(renewer.renew())));
+        // the next renewal is answered with the block it gave. A revocation is
+        // kept here, so that one is not lost.
+        std::thread::spawn(move || {
+            let answer = renewer.renew().map_err(|no| renewer.told(&home, no));
+            drop(send.send(answer));
+        });
         self.asking = Some(receive);
     }
 
@@ -289,13 +298,14 @@ mod tests {
         }
     }
 
-    /// Section 3.10 rules 2 to 4.
+    /// Section 3.10 rules 2 to 4, and spec 217 section 3.1.
     #[test]
-    fn a_refusal_ends_the_asking_and_only_a_revocation_ends_the_attempt_at_once() {
+    fn a_lease_asks_again_after_no_answer_or_a_limit_and_ends_at_once_on_a_revocation() {
         let half = 2 * HOUR;
         for (word, next) in [
             (HUB_REQUIRED, Turn::Ask),
             (UNSIGNED, Turn::Ask),
+            (LIMITED, Turn::Ask),
             ("host-request-invalid", Turn::Wait),
             (EXPIRED, Turn::Wait),
             (REVOKED, ends(REVOKED)),
@@ -308,5 +318,34 @@ mod tests {
             assert_eq!(s.turn(half + AGAIN_MS), next, "{word}");
             assert_eq!(s.turn(4 * HOUR), ends(word), "{word}");
         }
+    }
+
+    /// Spec 217 section 3.1: a lease whose every renewal is refused for its
+    /// rate is asked for no more than once a minute, 120 times in the longest
+    /// one, and then ends with that word; another word keeps its own rule.
+    #[test]
+    fn a_limited_lease_is_asked_for_once_a_minute_until_it_ends() {
+        let mut s = Schedule::of(&block(0, 4 * HOUR, None));
+        let mut asked = Vec::new();
+        for now in (2 * HOUR..4 * HOUR).step_by(1_000) {
+            if s.turn(now) == Turn::Ask {
+                asked.push(now);
+                s.refused(no(LIMITED), now);
+            }
+        }
+        assert_eq!(asked.len(), 120);
+        assert!(asked.windows(2).all(|w| w[1] - w[0] >= AGAIN_MS));
+        assert_eq!(s.turn(4 * HOUR), ends(LIMITED));
+
+        let mut s = Schedule::of(&block(0, 4 * HOUR, None));
+        s.refused(no(LIMITED), 2 * HOUR);
+        s.refused(no(REVOKED), 2 * HOUR + AGAIN_MS);
+        assert_eq!(s.turn(2 * HOUR + AGAIN_MS), ends(REVOKED));
+        // A block that comes after a limit takes the word away.
+        let mut s = Schedule::of(&block(0, 4 * HOUR, None));
+        s.refused(no(LIMITED), 2 * HOUR);
+        s.renewed(&block(2 * HOUR, 6 * HOUR, None), 2 * HOUR + AGAIN_MS);
+        assert_eq!(s.turn(4 * HOUR - 1), Turn::Wait);
+        assert!(matches!(s.turn(6 * HOUR), Turn::End(word, _) if word == EXPIRED));
     }
 }

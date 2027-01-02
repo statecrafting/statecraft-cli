@@ -26,12 +26,17 @@ use std::path::{Path, PathBuf};
 const DIR: &str = "executions";
 const FILE: &str = "blocks.jsonl";
 
+/// The delegations, and the attempts of one, that the cell said are over, in
+/// the same place: nothing more is asked under them (section 3.10).
+pub(crate) const ENDED: &str = "ended.jsonl";
+
 /// The chain's file, beside the attempt's launch records.
 pub const CHAIN_FILE: &str = "delegation-chain";
 
 /// The word for a host the cell has not tied to the delegation.
 const UNBOUND: &str = "delegation-host-unbound";
 pub(crate) const EXPIRED: &str = "delegation-expired";
+pub(crate) const REVOKED: &str = "delegation-revoked";
 
 /// What an attempt does at the cell, in the words of the platform's closed
 /// list: it registers its revision and submits its records (section 3.7).
@@ -142,6 +147,40 @@ impl Renewer {
             executions::renew(&Http::new(), &self.cell, &sign, &self.asked.of).map_err(no_chain)?;
         checked(&self.host, &chain, &self.asked)
     }
+
+    /// `no` as the verb that met it reports it, once [`told`] has seen it.
+    pub(crate) fn told(&self, home: &Path, no: NoBlock) -> NoBlock {
+        told(home, &self.cell, &self.asked.of.delegation, no)
+    }
+}
+
+/// Spec 217 section 3.2: `delegation-revoked` is kept for the delegation,
+/// whatever was asked for when the cell said it. Where it cannot be kept, the
+/// word stays what the verb answers, and its detail says so.
+pub(crate) fn told(
+    home: &Path,
+    cell: &statecraft_hosted::Origin,
+    delegation: &str,
+    (word, mut detail): NoBlock,
+) -> NoBlock {
+    if word == REVOKED && !kept_revoked(home, delegation).unwrap_or(false) {
+        let line = json!({
+            "cell": cell.as_str(),
+            "delegation": delegation,
+            "of": null,
+            "word": REVOKED,
+        });
+        if let Err((not, why)) = append_line(home, ENDED, &line) {
+            detail = format!("{detail}; that word is not kept on this host, {not}: {why}");
+        }
+    }
+    (word, detail)
+}
+
+/// Whether this host has the cell's word that `delegation` is revoked.
+pub(crate) fn kept_revoked(home: &Path, delegation: &str) -> Result<bool, NoBlock> {
+    let said = |l: &Value| l["delegation"] == delegation && l["word"] == REVOKED;
+    Ok(kept_lines(home, ENDED)?.iter().any(said))
 }
 
 pub(crate) fn sign(
@@ -350,7 +389,9 @@ impl Delegated {
         let (host_id, _) = identity(&self.host)?;
         let first = !self.tied(&host_id)?;
         self.keep("sent", &host_id, &asked)?;
-        let chain = self.ask(&asked, first)?;
+        let chain = self
+            .ask(&asked, first)
+            .map_err(|no| told(&self.home, &self.declared.cell, &self.delegation, no))?;
         // The key is read again: it may have been rotated while the cell
         // answered.
         let block = checked(&self.host, &chain, &asked)?;
@@ -365,7 +406,12 @@ impl Delegated {
             cell: self.declared.cell.clone(),
             asked,
         };
-        *self.lease.borrow_mut() = Some(Lease::new(renewer, block, records.to_path_buf()));
+        *self.lease.borrow_mut() = Some(Lease::new(
+            renewer,
+            block,
+            self.home.clone(),
+            records.to_path_buf(),
+        ));
         Ok(recorded)
     }
 

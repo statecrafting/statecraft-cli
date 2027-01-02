@@ -8,10 +8,30 @@
       "083-loop-driver",
       "154-delegated-run-lifecycle"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "specId": "217-renewal-and-revocation",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "f9f9054cff0a1ebe1bfb0f13e879cc2d59dd1cc36621a92fa8151a4f19a36470"
+  "shardHash": "3e4ee3b02a0fca7668ccd7cf1c712065f51ad88c79bd628546b4821ddea6a101"
 }

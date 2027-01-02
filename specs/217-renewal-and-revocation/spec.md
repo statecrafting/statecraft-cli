@@ -2,7 +2,7 @@
 id: "217-renewal-and-revocation"
 title: "A renewal the cell answers rate-limited is asked for again, and a run whose delegation is revoked no longer holds up a loop"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-01"
 summary: >
   Amends spec 154 in two places. Its supervisor asks for no further renewal once
@@ -15,6 +15,9 @@ summary: >
   run is alive.
 amends:
   - "154-delegated-run-lifecycle"
+extends:
+  # The lease's schedule, the kept word, and the loop's look for another run.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "083-loop-driver"
@@ -163,6 +166,12 @@ answers do not ratify this text.
 
 The two conditions of section 3.2 are this text's own. They keep what item 9 of spec 154
 is for: two attempts of one spec are never alive at once.
+
+**2027-01-02 (implementation): a renewal's answer keeps the word itself.** The thread
+that asks for the renewal writes `delegation-revoked` before it hands the answer on, so
+the word is kept also where the attempt ended while the cell answered. The word is kept
+once for a delegation, however often the cell gives it. The cost is that such a write may
+come after the attempt's outcome is recorded.
 
 ## 6. Open for the owner
 

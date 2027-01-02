@@ -1894,14 +1894,23 @@ fn delivered(f: &Fixture) {
 }
 
 /// Spec 154 section 3.12 item 4: the same pull request that a chainless run's
-/// loop arms is left to a person.
+/// loop arms is left to a person. So is that of a run whose delegation is
+/// revoked: it is carried before a spec to build is looked for (spec 217
+/// section 3.2).
 #[test]
 fn delegated_loop_arms_no_delegated_pull_request() {
-    for is_delegated in [false, true] {
+    for (is_delegated, revoked) in [(false, false), (true, false), (true, true)] {
         let f = Fixture::landing();
         delivered(&f);
         if is_delegated {
             under_a_delegation(&f);
+        }
+        if revoked {
+            let kept = f.home.path().join("executions");
+            std::fs::create_dir_all(&kept).unwrap();
+            let line = json!({"cell": "https://cell.example", "delegation": "56".repeat(32),
+                              "of": null, "word": "delegation-revoked"});
+            std::fs::write(kept.join("ended.jsonl"), format!("{line}\n")).unwrap();
         }
         delivery_gh::review(f.bin.path(), "no-findings", json!([]));
         delivery_gh::after_arming(f.bin.path(), &delivery_gh::merged());
