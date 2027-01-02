@@ -6,10 +6,10 @@
 //! [`Fixture::full`], which fails nothing but that hold.
 
 use statecraft_envelope::admission::{
-    AcceptanceRecord, AdmissionInput, Assurance, CandidateTree, ChainRecord, ChainRoot, Decision,
-    DelegatedCount, DelegatedDecision, DelegatedEvidence, GrantAct, GrantRecord, JudgeRecord,
-    JudgeVerdict, OwnerKeySet, Prescreen, RecordOrigin, RecordSession, RecordSigner, Uncounted,
-    assess, check_chain_root, evaluate_traced, evaluate_traced_with, evaluate_with,
+    AcceptanceRecord, AdmissionInput, Assurance, Author, CandidateTree, ChainRecord, ChainRoot,
+    Decision, DelegatedCount, DelegatedDecision, DelegatedEvidence, GrantAct, GrantRecord,
+    JudgeRecord, JudgeVerdict, OwnerKeySet, Prescreen, RecordOrigin, RecordSession, RecordSigner,
+    Uncounted, assess, check_chain_root, evaluate_traced, evaluate_traced_with, evaluate_with,
 };
 use statecraft_envelope::attestation::{AttestationId, Principal, PrincipalKind};
 use statecraft_envelope::bundle::policy_digest;
@@ -86,6 +86,17 @@ fn origin(host: &str, run: &str, attempt: &str, session: &str) -> RecordOrigin {
     }
 }
 
+/// An attempt that wrote the content, whose every name starts with `who`.
+fn author(who: &str) -> Author {
+    let [host, run, attempt, session] =
+        ["host", "run", "attempt", "session"].map(|part| format!("{who}-{part}"));
+    Author {
+        sessions: vec![origin(&host, &run, &attempt, &session)],
+        run,
+        attempt,
+    }
+}
+
 fn cell(origin: &mut RecordOrigin) {
     origin.session.host = None;
     origin.cell = true;
@@ -144,7 +155,7 @@ impl Fixture {
             ),
         };
         let judge = JudgeRecord {
-            acceptance: acceptance.digest,
+            acceptance: Some(acceptance.digest),
             verdict: JudgeVerdict::NoFindings,
             in_force: true,
             tree: tree.clone(),
@@ -174,12 +185,7 @@ impl Fixture {
         let evidence = DelegatedEvidence {
             tree,
             names_base: true,
-            authoring: Some(origin(
-                "authoring-host",
-                "authoring-run",
-                "authoring-attempt",
-                "authoring-session",
-            )),
+            authors: vec![author("authoring")],
             acceptance: Some(acceptance),
             judges: vec![judge],
             decisions: [(decision.id, own)].into(),
@@ -226,7 +232,7 @@ impl Fixture {
     }
 
     fn authoring(&mut self) -> &mut RecordOrigin {
-        self.evidence.authoring.as_mut().unwrap()
+        &mut self.evidence.authors[0].sessions[0]
     }
 
     fn check(&self, condition: &'static str, reason: &'static str) {
@@ -237,6 +243,7 @@ impl Fixture {
                 counted: false,
                 failed: Some(Uncounted { condition, reason }),
                 shared_host: false,
+                unseen: None,
             },
             "{condition}/{reason}"
         );
@@ -650,7 +657,7 @@ fn expiry_is_inclusive_and_revocation_counts() {
 fn authoring_evidence_must_be_present_bound_and_signed() {
     changed("evidence", "no-candidate", |f| f.evidence.tree = None);
     changed("evidence", "authoring-session-unrecorded", |f| {
-        f.evidence.authoring = None
+        f.evidence.authors.clear()
     });
     changed("evidence", "authoring-record-mismatch", |f| {
         f.authoring().session.attempt = "other".into()
@@ -660,6 +667,46 @@ fn authoring_evidence_must_be_present_bound_and_signed() {
     });
     changed("evidence", "authoring-session-unrecorded", |f| {
         f.authoring().session.session = None
+    });
+}
+
+/// Spec 219 section 3.1: each condition on the author is asked for every one.
+#[test]
+fn every_author_is_compared() {
+    type Change = fn(&mut Fixture);
+    let with = |condition, reason, change: Change| {
+        changed(condition, reason, |f| {
+            f.evidence.authors.push(author("other"));
+            change(f);
+        });
+    };
+    with("chain", "root-record-not-pinned", |_| {});
+    with("evidence", "authoring-session-unrecorded", |f| {
+        f.evidence.authors[1].sessions.clear()
+    });
+    with("evidence", "authoring-record-unsigned", |f| {
+        f.evidence.authors[1].sessions[0].signer = RecordSigner::Unqualified("unsigned".into())
+    });
+    with("evidence", "authoring-session-unrecorded", |f| {
+        drop(f.evidence.authors.remove(0))
+    });
+    with("evidence", "same-session", |f| {
+        f.evidence.judges[0].origin.session.session = Some("other-session".into())
+    });
+    // A second record of one attempt names a session of its own.
+    with("evidence", "same-session", |f| {
+        let mut again = f.evidence.authors[1].sessions[0].clone();
+        again.session.session = Some("judge-session".into());
+        f.evidence.authors[1].sessions.push(again);
+    });
+    with("evidence", "judge-from-authoring-host", |f| {
+        f.policy.critical_decision_kinds = vec![DecisionKind::ReviewDecide];
+        f.evidence.judges[0].origin = origin("other-host", "judge-run", "a1", "judge-session");
+    });
+    with("not-self-made", "authoring-attempt", |f| {
+        let deciding = &f.decision.delegation.as_ref().unwrap().execution;
+        f.evidence.authors[1].run = deciding.run.clone();
+        f.evidence.authors[1].attempt = deciding.attempt.clone();
     });
 }
 
@@ -720,22 +767,32 @@ fn judges_must_supply_no_findings_without_any_findings() {
         f.evidence.judges[0].verdict = JudgeVerdict::NoVerdict
     });
     changed("evidence", "no-judge", |f| {
-        f.evidence.judges[0].acceptance = Hash::of(b"other-acceptance")
+        f.evidence.judges[0].acceptance = Some(Hash::of(b"other-acceptance"))
     });
     changed("evidence", "no-judge", |f| {
         f.evidence.judges[0].in_force = false
     });
-    for (verdict, in_force, bound) in [
-        (JudgeVerdict::NoVerdict, true, true),
-        (JudgeVerdict::Findings, false, true),
-        (JudgeVerdict::Findings, true, false),
+    // Spec 219 section 3.2: findings about the tree bar whatever acceptance
+    // they name, signed or not.
+    for acceptance in [None, Some(Hash::of(b"other-acceptance"))] {
+        changed("evidence", "judge-findings", |f| {
+            let mut findings = f.evidence.judges[0].clone();
+            findings.verdict = JudgeVerdict::Findings;
+            findings.in_force = false;
+            findings.acceptance = acceptance;
+            findings.origin.signer = RecordSigner::Unqualified("unsigned".into());
+            f.evidence.judges.push(findings);
+        });
+    }
+    for (verdict, another_tree) in [
+        (JudgeVerdict::NoVerdict, false),
+        (JudgeVerdict::Findings, true),
     ] {
         changed("chain", "root-record-not-pinned", |f| {
             let mut ignored = f.evidence.judges[0].clone();
             ignored.verdict = verdict;
-            ignored.in_force = in_force;
-            if !bound {
-                ignored.acceptance = Hash::of(b"other-acceptance");
+            if another_tree {
+                ignored.tree.as_mut().unwrap().oid = Hash::of(b"other-tree").to_hex();
             }
             f.evidence.judges.push(ignored);
         });
