@@ -641,9 +641,12 @@ impl World for CliWorld<'_, '_> {
                 continue;
             }
             let (home, root) = (self.ctx.home, &self.root);
-            let over = delegation.is_some()
-                && crate::attempt_chain::root_ended(home, root, &chain, &run)
-                    .map_err(|(word, detail)| format!("{word}: {detail}"))?;
+            let over = match &delegation {
+                None => false,
+                Some(_) => crate::attempt_chain::root_ended(home, root, &chain, &run)
+                    .and_then(|over| Ok(over || crate::attempt_chain::revoked(home, &chain, &run)?))
+                    .map_err(|(word, detail)| format!("{word}: {detail}"))?,
+            };
             if !over && !self.account(&run)?.next.ended() {
                 return Ok(Some(run));
             }

@@ -1617,23 +1617,12 @@ fn delegated_loop_names_the_word_that_ended_an_attempt() {
 /// delegation, and the stop says how the run goes on.
 #[test]
 fn delegated_loop_does_not_take_a_lapse_for_an_ended_delegation() {
-    fn short(members: &mut Vec<(&str, Cbor)>) {
-        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
-        let now = i64::try_from(now).unwrap();
-        for (name, value) in members {
-            match *name {
-                "issuedAt" => *value = Cbor::Int(now),
-                "notAfter" => *value = Cbor::Int(now + 6_000),
-                _ => {}
-            }
-        }
-    }
     // The renewal gives the same block: it is the last.
     let minted = std::sync::Mutex::new(String::new());
     let cell = Cell::start(Box::new(move |_, request, _| {
         let mut chain = minted.lock().unwrap();
         if request.path == MINT {
-            *chain = chain_for(request, short);
+            *chain = chain_for(request, |members| for_secs(members, 6));
         }
         let status = if request.path == MINT { 201 } else { 200 };
         cell::json(status, json!({"chain": *chain}))
@@ -1698,6 +1687,275 @@ fn delegated_loop_stops_on_an_open_run_of_another_kind() {
         let started = attempts(&f).len() == 2;
         assert_eq!(started, !first.is_empty(), "{answer}");
     }
+}
+
+/// A block issued now that ends in `secs` seconds.
+fn for_secs(members: &mut Vec<(&str, Cbor)>, secs: i64) {
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+    let now = i64::try_from(now).unwrap();
+    for (name, value) in members {
+        match *name {
+            "issuedAt" => *value = Cbor::Int(now),
+            "notAfter" => *value = Cbor::Int(now + secs * 1_000),
+            _ => {}
+        }
+    }
+}
+
+/// Spec 217 section 3.1: a renewal refused for its rate is asked for again a
+/// minute later, and the attempt goes on under the block that comes then.
+#[test]
+fn rate_limited_renewal_is_asked_for_again_and_the_attempt_completes() {
+    let minted = std::sync::Mutex::new(None);
+    let renewals = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let times = renewals.clone();
+    let cell = Cell::start(Box::new(move |_, request, _| {
+        if request.path == MINT {
+            *minted.lock().unwrap() = Some(request.clone());
+            return cell::json(201, json!({"chain": chain_for(request, half_gone)}));
+        }
+        let mut times = times.lock().unwrap();
+        times.push(std::time::Instant::now());
+        if times.len() == 1 {
+            return word(429, "rate-limited");
+        }
+        let mint = minted.lock().unwrap().clone().unwrap();
+        cell::json(201, json!({"chain": chain_for(&mint, |_| ())}))
+    }));
+    let f = at_cell(&cell.origin, true);
+    std::fs::write(f.bin.path().join("session.sh"), "/bin/sleep 70\n").unwrap();
+    let (code, answer) = delegated(&f);
+    assert_eq!(code, 0, "{answer}");
+    let times = renewals.lock().unwrap();
+    assert_eq!(times.len(), 2);
+    assert!((times[1] - times[0]).as_secs() >= 59, "{times:?}");
+    let detail = outcome(&f);
+    assert_eq!(detail["delegation"]["ended"], json!(null), "{detail}");
+    let renewed = detail["delegation"]["renewals"].as_array().unwrap();
+    assert_eq!(renewed.len(), 1, "{detail}");
+}
+
+/// Section 3.1: where the lease ends first, the attempt ends with the last
+/// word. That word says nothing of the delegation, so none is kept.
+#[test]
+fn rate_limited_until_the_lease_ends_is_the_attempts_reason() {
+    let cell = Cell::start(Box::new(|_, request, _| {
+        if request.path == MINT {
+            let chain = chain_for(request, |members| for_secs(members, 6));
+            return cell::json(201, json!({"chain": chain}));
+        }
+        word(429, "rate-limited")
+    }));
+    let f = at_cell(&cell.origin, true);
+    std::fs::write(f.bin.path().join("session.sh"), "/bin/sleep 120\n").unwrap();
+    let (code, answer) = delegated(&f);
+    assert_ne!(code, 0, "{answer}");
+    assert_eq!(cell.count("POST", RENEW), 1);
+    let detail = outcome(&f);
+    assert_eq!(detail["outcome"], "interrupted", "{detail}");
+    assert_eq!(detail["delegation"]["ended"]["reason"], "rate-limited");
+    assert!(!ended_file(&f).exists());
+}
+
+fn ended_file(f: &Fixture) -> std::path::PathBuf {
+    f.home.path().join("executions/ended.jsonl")
+}
+
+/// The words kept of delegations, each as its delegation and itself.
+fn ended_words(f: &Fixture) -> Vec<(String, String)> {
+    let text = std::fs::read_to_string(ended_file(f)).unwrap_or_default();
+    text.lines()
+        .map(|line| {
+            let line: Value = serde_json::from_str(line).unwrap();
+            assert!(line["of"].is_null(), "{line}");
+            let text = |key: &str| line[key].as_str().unwrap().to_string();
+            (text("delegation"), text("word"))
+        })
+        .collect()
+}
+
+/// A cell whose delegation is revoked once `told` says so: every later request
+/// under it has the word, and another delegation is minted as before.
+fn revoking(told: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> Cell {
+    let told = told.clone();
+    Cell::start(Box::new(move |_, request, _| {
+        let under = || sent(request)["delegation"] == DELEGATION;
+        let revoked = told.load(std::sync::atomic::Ordering::SeqCst);
+        if request.path == MINT && !(revoked && under()) {
+            return block(request);
+        }
+        if revoked {
+            word(403, "delegation-revoked")
+        } else {
+            cell::json(201, json!({"revision": revision_of(request)}))
+        }
+    }))
+}
+
+fn flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+    std::sync::Arc::default()
+}
+
+fn set(told: &std::sync::atomic::AtomicBool) {
+    told.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The loop, under `more`, stops at `run`, or with `None` starts one.
+fn loop_meets(f: &Fixture, more: &[&str], run: Option<&str>) {
+    let before = attempts(f).len();
+    let (code, answer) = loop_run(f, more);
+    if let Some(run) = run {
+        assert_eq!(code, 1, "{answer}");
+        assert_eq!(answer["stop"]["word"], "operator-required", "{answer}");
+        assert_eq!(answer["stop"]["reason"], "other-run-open", "{answer}");
+        assert_eq!(answer["stop"]["detail"], run);
+    }
+    let started = attempts(f).len() - before;
+    assert_eq!(started, usize::from(run.is_none()), "{answer}");
+}
+
+/// Spec 217 section 3.2, a renewal's word: the supervisor keeps it, and a loop
+/// under a new delegation or under none starts a run of its own. The loop under
+/// the revoked one stops as before.
+#[test]
+fn revoked_at_a_renewal_ends_the_run_for_every_other_loop() {
+    let other = "56".repeat(32);
+    for then in [vec!["--delegation", other.as_str()], vec![]] {
+        let cell = Cell::start(Box::new(|_, request, _| {
+            if request.path == RENEW {
+                return word(404, "delegation-revoked");
+            }
+            let of_the_first = sent(request)["delegation"] == DELEGATION;
+            let change: Change = if of_the_first { half_gone } else { |_| () };
+            cell::json(201, json!({"chain": chain_for(request, change)}))
+        }));
+        let f = looping(&cell.origin);
+        let slow = f.bin.path().join("session.sh");
+        std::fs::write(&slow, "/bin/sleep 120\n").unwrap();
+        assert_ne!(delegated(&f).0, 0);
+        assert_eq!(
+            ended_words(&f),
+            [(DELEGATION.to_string(), "delegation-revoked".to_string())]
+        );
+        let (_, answer) = loop_run(&f, &UNDER);
+        assert_eq!(answer["stop"]["reason"], "delegation-revoked", "{answer}");
+        std::fs::remove_file(&slow).unwrap();
+        std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+        loop_meets(&f, &then, None);
+    }
+}
+
+/// The same word at a mint: until this host has it the run is open, and after
+/// it the run has ended, kept once however often the cell says it.
+#[test]
+fn revoked_at_a_mint_ends_the_run_once_this_host_has_the_word() {
+    let told = flag();
+    let cell = revoking(&told);
+    let f = looping(&cell.origin);
+    std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+    assert_eq!(delegated(&f).0, 0);
+    let run = attempts(&f)[0].0.clone();
+    set(&told);
+    loop_meets(&f, &[], Some(&run));
+    for _ in 0..2 {
+        let (code, answer) = delegated(&f);
+        assert_eq!(code, 2, "{answer}");
+        assert_eq!(answer["reason"], "delegation-revoked", "{answer}");
+        assert!(!answer.to_string().contains("not kept"), "{answer}");
+    }
+    assert_eq!(attempts(&f).len(), 1);
+    assert_eq!(ended_words(&f).len(), 1);
+    loop_meets(&f, &[], None);
+}
+
+/// The same word at a registration, for the run's own delegation only.
+#[test]
+fn revoked_at_a_submission_ends_the_run_of_that_delegation_alone() {
+    let told = flag();
+    let cell = revoking(&told);
+    let f = looping(&cell.origin);
+    let (run, receipt) = accepted(&f);
+    set(&told);
+    let (code, answer) = submit(&f, &receipt);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-revoked", "{answer}");
+    assert_eq!(ended_words(&f).len(), 1);
+
+    // The word is another delegation's: this run is open.
+    let kept = std::fs::read_to_string(ended_file(&f)).unwrap();
+    let others = kept.replace(DELEGATION, &"56".repeat(32));
+    std::fs::write(ended_file(&f), others).unwrap();
+    loop_meets(&f, &[], Some(&run));
+    std::fs::write(ended_file(&f), kept).unwrap();
+    std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+    loop_meets(&f, &[], None);
+}
+
+/// Section 3.2: a word that cannot be written is reported beside the verb's own
+/// answer, and the run stays open. Kept words that do not read start nothing.
+#[test]
+fn revoked_word_that_is_not_kept_is_reported_and_ends_no_run() {
+    use std::os::unix::fs::PermissionsExt;
+    let told = flag();
+    let cell = revoking(&told);
+    let f = looping(&cell.origin);
+    assert_eq!(delegated(&f).0, 0);
+    let run = attempts(&f)[0].0.clone();
+    std::fs::write(ended_file(&f), "").unwrap();
+    let sealed = std::fs::Permissions::from_mode(0o400);
+    std::fs::set_permissions(ended_file(&f), sealed).unwrap();
+    set(&told);
+    let (code, answer) = delegated(&f);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-revoked", "{answer}");
+    assert!(
+        answer.to_string().contains("is not kept on this host"),
+        "{answer}"
+    );
+    loop_meets(&f, &[], Some(&run));
+
+    std::fs::remove_file(ended_file(&f)).unwrap();
+    std::fs::create_dir(ended_file(&f)).unwrap();
+    let (code, answer) = loop_run(&f, &[]);
+    assert_ne!(code, 0, "{answer}");
+    assert_ne!(answer["stop"]["reason"], "other-run-open", "{answer}");
+    assert_eq!(attempts(&f).len(), 1);
+}
+
+/// Section 3.2, condition 2: an attempt with no outcome may still run, until a
+/// person has settled it.
+#[test]
+fn revoked_run_with_an_attempt_that_has_no_outcome_is_open() {
+    let cell = Cell::start(Box::new(|_, request, _| block(request)));
+    let f = looping(&cell.origin);
+    assert_eq!(delegated(&f).0, 0);
+    let run = attempts(&f)[0].0.clone();
+    let path = statecraft_run::record::chain_path(f.home.path(), f.target.path());
+    let text = std::fs::read_to_string(&path).unwrap();
+    let ended = |e: &Entry| e.kind == Kind::Outcome && e.subject == OUTCOME_SUBJECT;
+    let at = f.chain().entries().iter().position(ended).unwrap();
+    let before: Vec<&str> = text.lines().take(at).collect();
+    std::fs::write(&path, before.join("\n") + "\n").unwrap();
+    let line = json!({"cell": cell.origin, "delegation": DELEGATION, "of": null,
+                      "word": "delegation-revoked"});
+    std::fs::write(ended_file(&f), format!("{line}\n")).unwrap();
+    // The loop is refused before it looks for a spec, and would not pass over
+    // the run where such an attempt came up after that.
+    let (code, answer) = loop_run(&f, &[]);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["stop"]["reason"], "live-attempt", "{answer}");
+    let over = || statecraft_cli::attempt_chain::revoked(f.home.path(), &f.chain(), &run);
+    assert_eq!(over(), Ok(false));
+
+    let root = f.root();
+    let settle = ["absent", "unverified", "alice", "inspected", "it"];
+    let mut args = vec!["run", "reconcile", &root, &run, "1"];
+    args.extend(settle);
+    let out = f.cli(&args);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(over(), Ok(true));
+    std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+    loop_meets(&f, &[], None);
 }
 
 /// What the cell reads of one request under a chain.

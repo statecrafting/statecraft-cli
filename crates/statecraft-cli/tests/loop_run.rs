@@ -1859,6 +1859,11 @@ fn a_loop_whose_program_is_replaced_at_any_step_goes_on() {
 
 // --------------------------------------------- a delegated run (spec 154)
 
+/// The delegation [`under_a_delegation`] records.
+fn delegation() -> String {
+    "56".repeat(32)
+}
+
 /// The record says that the run is under a delegation. `land open` refuses
 /// such a run, so it was delivered first. The fold takes a second intent of an
 /// attempt for no second attempt.
@@ -1870,7 +1875,7 @@ fn under_a_delegation(f: &Fixture) {
         attempt: 1,
         subject: statecraft_run::session::INTENT_SUBJECT.into(),
         idempotency_key: None,
-        detail: json!({"spec": RUN, "delegation": {"id": "56".repeat(32)}}),
+        detail: json!({"spec": RUN, "delegation": {"id": delegation()}}),
         effect_id: Identity::Absent,
     };
     let id = format!("fixture/{}", chain.records().len());
@@ -1894,14 +1899,23 @@ fn delivered(f: &Fixture) {
 }
 
 /// Spec 154 section 3.12 item 4: the same pull request that a chainless run's
-/// loop arms is left to a person.
+/// loop arms is left to a person. So is that of a run whose delegation is
+/// revoked: it is carried before a spec to build is looked for (spec 217
+/// section 3.2).
 #[test]
 fn delegated_loop_arms_no_delegated_pull_request() {
-    for is_delegated in [false, true] {
+    for (is_delegated, revoked) in [(false, false), (true, false), (true, true)] {
         let f = Fixture::landing();
         delivered(&f);
         if is_delegated {
             under_a_delegation(&f);
+        }
+        if revoked {
+            let kept = f.home.path().join("executions");
+            std::fs::create_dir_all(&kept).unwrap();
+            let line = json!({"cell": "https://cell.example", "delegation": delegation(),
+                              "of": null, "word": "delegation-revoked"});
+            std::fs::write(kept.join("ended.jsonl"), format!("{line}\n")).unwrap();
         }
         delivery_gh::review(f.bin.path(), "no-findings", json!([]));
         delivery_gh::after_arming(f.bin.path(), &delivery_gh::merged());

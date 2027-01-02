@@ -4,7 +4,9 @@
 
 use crate::application::Response;
 use crate::decision::refused;
-use crate::delegated::{self, CHAIN_FILE, EXPIRED, NoBlock, Renewer, no_block_answer, not_kept};
+use crate::delegated::{
+    self, CHAIN_FILE, ENDED, EXPIRED, NoBlock, REVOKED, Renewer, no_block_answer, not_kept,
+};
 use crate::execution_block::{self, Block};
 use crate::host_key;
 use serde_json::{Value, json};
@@ -27,11 +29,6 @@ const SCOPE: &str = "delegation-scope";
 /// home: an id holds the digest of the chain it was registered under, so a
 /// commit is registered once.
 const REVISIONS: &str = "revisions.jsonl";
-
-/// The delegations, and the attempts of one, that the cell said are over, in
-/// the same place: nothing more is asked under them (section 3.10).
-const ENDED: &str = "ended.jsonl";
-const REVOKED: &str = "delegation-revoked";
 
 /// The branch an attempt's work is delivered on (section 3.6): the one the run
 /// first delivered to, or the attempt's own.
@@ -135,6 +132,29 @@ pub fn root_ended(home: &Path, root: &Path, chain: &Chain, run: &str) -> Result<
     Ok(asked(&delegation)
         .and_then(|asked| latest(&records, &asked)?.root_not_after)
         .is_some_and(|end| crate::lease::now_ms() >= end))
+}
+
+/// Whether `run` has ended because its delegation is revoked (spec 217 section
+/// 3.2): this host has the cell's word, and every attempt of the run has an
+/// outcome, its own or a person's reconciliation. One without may still run.
+///
+/// # Errors
+///
+/// What was kept does not read.
+pub fn revoked(home: &Path, chain: &Chain, run: &str) -> Result<bool, NoBlock> {
+    let runs = statecraft_run::session::runs(chain);
+    let Some(run) = runs.iter().find(|r| r.id == run) else {
+        return Ok(false);
+    };
+    let attempts = &run.attempts;
+    let Some(delegation) = attempts.iter().rev().find_map(|a| {
+        recorded(chain, &run.id, a.number)?["id"]
+            .as_str()
+            .map(str::to_owned)
+    }) else {
+        return Ok(false);
+    };
+    Ok(delegated::kept_revoked(home, &delegation)? && attempts.iter().all(|a| a.outcome.is_some()))
 }
 
 /// Why a request under a chain gave no answer to go on with.
@@ -336,15 +356,21 @@ impl AttemptChain {
             }
             answer => answer,
         };
-        if let Err(Stop::Chain((word, _))) = &answer
-            && word == REVOKED
-        {
-            self.end(REVOKED).map_err(Stop::Chain)?;
-        }
-        answer
+        answer.map_err(|stop| match stop {
+            Stop::Chain(no) => Stop::Chain(self.told(no)),
+            other => other,
+        })
     }
 
-    /// Keep the word that ended the delegation, or this attempt's use of it.
+    /// The cell's answer, once a revocation in it is kept.
+    fn told(&mut self, no: NoBlock) -> NoBlock {
+        if no.0 == REVOKED {
+            self.ended = Some(REVOKED.to_string());
+        }
+        delegated::told(&self.home, &self.cell, &self.asked.of.delegation, no)
+    }
+
+    /// Keep the word that ended the Root, or this attempt's use of it.
     fn end(&mut self, word: &str) -> Result<(), NoBlock> {
         self.ended = Some(word.to_string());
         let line = json!({
@@ -389,11 +415,11 @@ impl AttemptChain {
             // and `delegation-scope` that this attempt is never renewed, as
             // where the cell recorded a later one whose launch failed here
             // (sections 3.2 and 3.10).
-            Err((word, detail)) => {
-                if [EXPIRED, REVOKED, SCOPE].contains(&word.as_str()) {
-                    self.end(&word)?;
+            Err(no) => {
+                if [EXPIRED, SCOPE].contains(&no.0.as_str()) {
+                    self.end(&no.0)?;
                 }
-                return Err((word, detail));
+                return Err(self.told(no));
             }
         };
         if self.block.as_ref().is_none_or(|b| b.chain != block.chain) {
