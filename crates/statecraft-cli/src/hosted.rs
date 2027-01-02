@@ -859,8 +859,8 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
 // ---------------------------------------------------------------------------
 
 /// `hosted submit-records`'s usage line.
-pub const SUBMIT_RECORDS_USAGE: &str = "usage: hosted submit-records <path> [--run <run-id>] \
-     [--cell <origin>] [--plan] [--include-repository-paths] [--withhold-operator-text]";
+pub const SUBMIT_RECORDS_USAGE: &str = "usage: hosted submit-records <path> \
+     [--run <run-id> | --delegated] [--cell <origin>] [--plan] [--include-repository-paths] [--withhold-operator-text]";
 
 /// The submission ledger of a repository's run records (spec 123 section
 /// 3.7): in the product home, keyed as the chain is, and never in the
@@ -923,30 +923,40 @@ fn counts_text(plan: &record_submission::Plan) -> String {
     format!("withheld {} ({})", plan.withheld.len(), each.join(", "))
 }
 
-/// `hosted submit-records <path> [--run <run-id>] [--cell <origin>] [--plan]
-/// [--include-repository-paths] [--withhold-operator-text]` (spec 123).
+/// `hosted submit-records <path> [--run <run-id> | --delegated] [--cell
+/// <origin>] [--plan] [--include-repository-paths] [--withhold-operator-text]`
+/// (spec 123).
 ///
 /// Sends a repository's allowlisted run-record records to the project's
 /// cell, each as its exact line bytes against the revision it names, and one
-/// segment last. Only this function sends them, and only `main` calls it, on
-/// the operator's explicit invocation (section 3.1 item 4). It appends
-/// nothing to the chain (section 3.8).
+/// segment last. Only this function sends them, and only `main` calls it: on
+/// the operator's explicit invocation (section 3.1 item 4) or, with
+/// `--delegated`, on that of a timer the person set up (spec 225 section 3.1).
+/// It appends nothing to the chain (section 3.8).
 pub fn submit_records(
     home: &Path,
     registry: &Registry,
     rest: &[String],
     absolute: impl Fn(&str) -> PathBuf,
 ) -> Outcome {
-    use record_submission::{Inputs, Known, LedgerLine, Options, Reason};
     use statecraft_run::lock::LockError;
-    use statecraft_run::record::{Chain, RecordError};
 
     let (typed, o) = options(
         rest,
         &["run", "cell"],
-        &["plan", "include-repository-paths", "withhold-operator-text"],
+        &[
+            "delegated",
+            "plan",
+            "include-repository-paths",
+            "withhold-operator-text",
+        ],
         SUBMIT_RECORDS_USAGE,
     )?;
+    if o.has("delegated") && o.get("run").is_some() {
+        return Err(format!(
+            "--run names one run and --delegated every delegated one\n{SUBMIT_RECORDS_USAGE}"
+        ));
+    }
     // Section 3.1 item 1: one registered repository, as every run verb.
     let root = match crate::application::registered(registry, &absolute(&typed.to_string_lossy())) {
         Ok(root) => root,
@@ -956,49 +966,156 @@ pub fn submit_records(
         Ok(d) => d,
         Err(a) => return Ok(a),
     };
-    let refusal = |reason: &str, detail: String| Ok(crate::decision::refused(reason, detail));
-    let failure = |summary: String| {
-        Ok(Answer::new(json!({}), Exit::Failed, summary).with_kind(ErrorKind::Io))
-    };
-    let plan_only = o.has("plan");
     let ledger_path = run_record_ledger(home, &root);
 
     // Section 3.6 rule 7: one invocation at a time, decided before the chain
     // is read. A plan sends and writes nothing, so it takes no lock.
-    let _held = if plan_only {
+    let _held = if o.has("plan") {
         None
     } else {
         match statecraft_run::lock::try_acquire_file(&ledger_path) {
             Ok(held) => Some(held),
             Err(LockError::Busy { .. }) => {
-                return refusal(
+                return Ok(crate::decision::refused(
                     "submission-in-progress",
                     "another `hosted submit-records` holds this repository's submission ledger; \
                      nothing was read or sent"
                         .to_string(),
-                );
+                ));
             }
-            Err(e) => return failure(e.to_string()),
+            Err(e) => return Ok(unwritten(e.to_string())),
         }
     };
+    if o.has("delegated") {
+        return submit_delegated(home, &root, &d, &o);
+    }
+    submit_chosen(home, &root, &d, &o, o.get("run"))
+}
 
-    // Section 3.2: spec 003's reader, which refuses a chain filed under
-    // another spelling and one whose links do not verify. A read: nothing is
-    // created and nothing is appended.
-    let chain = match Chain::read(home, &root) {
-        Ok((chain, _)) => chain,
-        Err(e @ RecordError::Io { .. }) => return failure(e.to_string()),
+/// An answer for what this host could not read or write.
+fn unwritten(summary: String) -> Answer<Value> {
+    Answer::new(json!({}), Exit::Failed, summary).with_kind(ErrorKind::Io)
+}
+
+/// The repository's chain, by spec 003's reader, which refuses one filed under
+/// another spelling and one whose links do not verify (spec 123 section 3.2).
+/// A read: nothing is created and nothing is appended.
+fn run_records(home: &Path, root: &Path) -> Result<statecraft_run::record::Chain, Answer<Value>> {
+    use statecraft_run::record::{Chain, RecordError};
+    match Chain::read(home, root) {
+        Ok((chain, _)) => Ok(chain),
+        Err(e @ RecordError::Io { .. }) => Err(unwritten(e.to_string())),
         Err(e) => {
             let reason = match e {
                 RecordError::FiledElsewhere { .. } => "chain-filed-elsewhere",
                 RecordError::BrokenChain { .. } => "chain-does-not-verify",
                 _ => "chain-unreadable",
             };
-            return refusal(reason, format!("{e}; nothing was sent"));
+            let detail = format!("{e}; nothing was sent");
+            Err(crate::decision::refused(reason, detail))
         }
+    }
+}
+
+/// Whether the run was started under a delegation. One whose delegation does
+/// not read is still not a person's run (spec 154 section 3.7).
+fn is_delegated(chain: &statecraft_run::record::Chain, run: &str) -> bool {
+    has_own_id(run) || statecraft_run::spec_return::delegation_of_run(chain, run).is_some()
+}
+
+/// `--delegated` (spec 225): every delegated run of this cell, each as
+/// `--run <run-id>` sends it, oldest first.
+///
+/// What is refused for one run is that run's, and the next is sent all the
+/// same: a refusal stands until a person acts, and a timer starts again before
+/// that. A request that failed ends the invocation (spec 123 section 3.6 rule
+/// 5), and the next start goes on from there. The exit is the highest of the
+/// runs' own.
+fn submit_delegated(home: &Path, root: &Path, d: &Declaration, o: &Opts) -> Outcome {
+    let chain = match run_records(home, root) {
+        Ok(chain) => chain,
+        Err(answer) => return Ok(answer),
+    };
+    // A run that was started at another cell has nothing that may be sent here.
+    let of_another_cell = |run: &statecraft_run::attempt::Run| {
+        run.attempts.iter().any(|a| {
+            crate::delegated::declared_at(root, &a.base_commit)
+                .is_ok_and(|at| at.cell != d.cell || at.repository != d.repository)
+        })
+    };
+    let (mut runs, mut elsewhere) = (Vec::new(), Vec::new());
+    for run in statecraft_run::session::runs(&chain) {
+        if is_delegated(&chain, &run.id) {
+            let found = of_another_cell(&run);
+            if found { &mut elsewhere } else { &mut runs }.push(run.id);
+        }
+    }
+    let mut each: Vec<Value> = Vec::new();
+    let mut summary = String::new();
+    let mut worst = Answer::new(json!({}), Exit::Ok, "");
+    for run in &runs {
+        let mut answer = submit_chosen(home, root, d, o, Some(run))?;
+        summary.push_str(&format!("{run}: {}\n", answer.summary.trim_end()));
+        answer.value["run"] = json!(run);
+        answer.value["exit"] = json!(answer.exit.code());
+        answer.value["summary"] = json!(answer.summary);
+        each.push(answer.value.clone());
+        let ends = answer.exit == Exit::Failed;
+        if answer.exit.code() > worst.exit.code() {
+            worst = answer;
+        }
+        if ends {
+            break;
+        }
+    }
+    let not_tried = &runs[each.len()..];
+    if runs.is_empty() {
+        summary.push_str("no delegated run of this cell; nothing to submit\n");
+    }
+    if !not_tried.is_empty() {
+        summary.push_str(&format!(
+            "{} later run(s) were not tried\n",
+            not_tried.len()
+        ));
+    }
+    let mut report = json!({
+        "cell": d.cell.as_str(),
+        "repository": d.repository,
+        "runs": each,
+        "notTried": not_tried,
+        "otherCell": elsewhere,
+    });
+    if let Some(reason) = worst.value.get("reason") {
+        report["reason"] = reason.clone();
+    }
+    Ok(Answer {
+        value: report,
+        summary,
+        ..worst
+    })
+}
+
+/// What one invocation sends: the records of `run`, or of every chainless run.
+/// The caller holds the ledger's lock.
+fn submit_chosen(
+    home: &Path,
+    root: &Path,
+    d: &Declaration,
+    o: &Opts,
+    run: Option<&str>,
+) -> Outcome {
+    use record_submission::{Inputs, Known, LedgerLine, Options, Reason};
+
+    let refusal = |reason: &str, detail: String| Ok(crate::decision::refused(reason, detail));
+    let failure = |summary: String| Ok(unwritten(summary));
+    let plan_only = o.has("plan");
+    let ledger_path = run_record_ledger(home, root);
+    let chain = match run_records(home, root) {
+        Ok(chain) => chain,
+        Err(answer) => return Ok(answer),
     };
     let records = record_submission::stored(&chain);
-    let run = o.get("run").map(str::to_string);
+    let run = run.map(str::to_string);
     if let Some(run) = &run
         && !records
             .iter()
@@ -1011,7 +1128,7 @@ pub fn submit_records(
     }
     let read = |path: PathBuf| read_or_empty(&path);
     let (file, ledger) = match (
-        read(statecraft_run::record::chain_path(home, &root)),
+        read(statecraft_run::record::chain_path(home, root)),
         read(ledger_path.clone()),
     ) {
         (Ok(file), Ok(ledger)) => (file, ledger),
@@ -1021,15 +1138,12 @@ pub fn submit_records(
     };
     // Signatures are optional (section 3.5): an unreadable file is none.
     let signatures =
-        read(statecraft_run::host_signature::signature_path(home, &root)).unwrap_or_default();
+        read(statecraft_run::host_signature::signature_path(home, root)).unwrap_or_default();
     let accepted = record_submission::accepted(&ledger, d.cell.as_str(), &d.repository);
-    // Spec 154 section 3.7: a delegated run is sent by name and by attempt. One
-    // whose delegation does not read is still not a person's run.
-    let is_delegated = |run: &str| {
-        has_own_id(run) || statecraft_run::spec_return::delegation_of_run(&chain, run).is_some()
-    };
+    // Spec 154 section 3.7: a delegated run is sent by name and by attempt.
     let mut chains = match &run {
-        Some(run) if is_delegated(run) => match RunChains::read(home, &root, &chain, &d, run) {
+        Some(run) if is_delegated(&chain, run) => match RunChains::read(home, root, &chain, d, run)
+        {
             Ok(chains) => Some(chains),
             Err(answer) => return Ok(answer),
         },
@@ -1040,7 +1154,7 @@ pub fn submit_records(
         None => statecraft_run::session::runs(&chain)
             .into_iter()
             .map(|r| r.id)
-            .filter(|run| is_delegated(run))
+            .filter(|run| is_delegated(&chain, run))
             .collect(),
     };
     let chosen = Options {
@@ -1091,7 +1205,7 @@ pub fn submit_records(
         let temporary = std::env::temp_dir();
         let mut prefixes: Vec<&Path> = vec![home, &temporary];
         prefixes.extend(user.as_deref());
-        let known = Known::new(secrets, &prefixes, &root);
+        let known = Known::new(secrets, &prefixes, root);
         let plan = record_submission::plan(
             &Inputs {
                 records: &records,
@@ -1101,7 +1215,7 @@ pub fn submit_records(
             },
             &chosen,
             &known,
-            &GitObjects(&root),
+            &GitObjects(root),
         );
         (plan, known.secrets(), unobtainable)
     };
@@ -1133,10 +1247,10 @@ pub fn submit_records(
     let named = if plan.groups.is_empty() {
         None
     } else {
-        match git(&root, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
+        match git(root, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
             Some(origin) => Some((
                 origin,
-                git(&root, &["rev-parse", "--show-object-format"]).unwrap_or_else(|| "sha1".into()),
+                git(root, &["rev-parse", "--show-object-format"]).unwrap_or_else(|| "sha1".into()),
             )),
             None => {
                 return refusal(
@@ -1344,7 +1458,7 @@ pub fn submit_records(
     let person = if plan.groups.iter().all(|g| by_chain(g.attempt)) {
         None
     } else {
-        match credential(home, &http, &d, &clock) {
+        match credential(home, &http, d, &clock) {
             Ok(c) => Some(c),
             Err(e) => return Ok(hosted(&e)),
         }

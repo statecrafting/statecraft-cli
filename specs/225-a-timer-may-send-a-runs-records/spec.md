@@ -2,7 +2,7 @@
 id: "225-a-timer-may-send-a-runs-records"
 title: "A timer that a person set up may start the submission of a delegated run's change and records, and the run itself never does"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-02"
 summary: >
   Amends spec 123 section 3.1 and spec 154 section 3.7, which leave every
@@ -13,6 +13,9 @@ summary: >
 amends:
   - "123-run-record-submission"
   - "154-delegated-run-lifecycle"
+extends:
+  # `hosted submit-records --delegated` and its tests.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "123-run-record-submission"
   - "154-delegated-run-lifecycle"
@@ -92,6 +95,14 @@ looking at each.
 
 **2027-01-02 (drafting): one verb, and delegated runs alone.** That verb does all a machine's
 decision needs. Cost: a person who wants a timer for other runs does not have it from this spec.
+
+**2027-01-02 (implementation): each run by itself.** `--delegated` sends every delegated run of the
+declared cell, oldest first, each as `--run` sends it; the two options exclude each other. A refusal
+stands until a person acts, so it ends its own run's sending and not the next one's, or one run
+would keep every later change from a machine. A failed request ends the invocation, as in spec 123
+section 3.6 rule 5. The exit is the highest of the runs' own. A run that was started at another cell
+is named and left out, since nothing of it may be sent here. Cost: a run that is refused for good
+keeps the exit at 2 at every start, and only the answer says which run it is.
 
 ## 6. Open for the owner
 
