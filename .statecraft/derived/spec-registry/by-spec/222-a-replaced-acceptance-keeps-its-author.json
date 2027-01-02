@@ -16,8 +16,26 @@
       "218-who-wrote-a-delegated-change",
       "219-every-author-and-every-finding"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "222-a-replaced-acceptance-keeps-its-author",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-every-acceptance-of-the-content",
@@ -106,6 +124,6 @@
     "summary": "Amends spec 219 section 3.1, which takes an attempt's last acceptance as the one that says what it wrote. Every acceptance of the candidate's tree now makes its attempt an author, in force or replaced. An attempt is one host's, and only the same host's later acceptance replaces one. A lost `attempt-session` record that nothing shows to be an author's no longer leaves a decision uncounted. A record signed by the keys of two hosts is nobody's, which amends spec 204 section 3.5. Spec 218 reads attempts the same way. Amends spec 179 section 3.2: no delegated decision counts before this is built.\n",
     "title": "An attempt stays an author of every content it has an acceptance of, also after a later acceptance replaced that one"
   },
-  "shardHash": "c92bf3f8e109ac00ff65db31ea6027ca03c1d62dbeb3445b78e78a611834a983",
+  "shardHash": "4f5ccc38fa85f3c64b958420177de4d74936def591b9fb10fcf76aa28557c711",
   "specVersion": "1.11.0"
 }

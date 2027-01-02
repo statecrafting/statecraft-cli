@@ -2,7 +2,7 @@
 id: "222-a-replaced-acceptance-keeps-its-author"
 title: "An attempt stays an author of every content it has an acceptance of, also after a later acceptance replaced that one"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-02"
 summary: >
   Amends spec 219 section 3.1, which takes an attempt's last acceptance as the
@@ -18,6 +18,11 @@ amends:
   - "204-host-key-enrolled-by-act"
   - "218-who-wrote-a-delegated-change"
   - "219-every-author-and-every-finding"
+extends:
+  # Sections 3.1 to 3.4 in the evaluator, the bundle's reader and the gate's.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # The expected host of the hosted client's test, which reads the same fixture.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "082-judges-and-decision"
   - "170-admission-policy-v3"
