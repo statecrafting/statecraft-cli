@@ -69,6 +69,7 @@ pub mod completion;
 pub mod context;
 pub mod coverage;
 pub mod decision;
+pub mod delegate_identity;
 pub mod delegated;
 pub mod delivery;
 pub mod documentation;

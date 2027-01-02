@@ -131,6 +131,12 @@ pub enum Verb {
     HostCommitKeyShow,
     /// `host commit-key request --out <path>`
     HostCommitKeyRequest,
+    /// `delegate identity init --client <id>`
+    DelegateIdentityInit,
+    /// `delegate identity show`
+    DelegateIdentityShow,
+    /// `delegate identity remove`
+    DelegateIdentityRemove,
     /// `host login --hub <origin> [--issuer-root <file>]`
     HostLogin,
     /// `host logout`
@@ -367,6 +373,9 @@ impl Verb {
             Verb::HostCommitKeyInit => "host commit-key init",
             Verb::HostCommitKeyShow => "host commit-key show",
             Verb::HostCommitKeyRequest => "host commit-key request",
+            Verb::DelegateIdentityInit => "delegate identity init",
+            Verb::DelegateIdentityShow => "delegate identity show",
+            Verb::DelegateIdentityRemove => "delegate identity remove",
             Verb::HostLogin => "host login",
             Verb::HostLogout => "host logout",
             Verb::HostStatus => "host status",
@@ -517,6 +526,9 @@ impl Verb {
             | Verb::HostKeyVerify => "127-host-signing-key",
             // Spec 150 section 3.3: the commit-signing key's custody and its
             // verbs, reached through 150's edge on this crate.
+            Verb::DelegateIdentityInit
+            | Verb::DelegateIdentityShow
+            | Verb::DelegateIdentityRemove => "224-the-program-that-decides",
             Verb::HostCommitKeyInit | Verb::HostCommitKeyShow | Verb::HostCommitKeyRequest => {
                 "150-host-request-and-commit-key"
             }
@@ -690,6 +702,9 @@ impl Verb {
             Verb::HostCommitKeyInit,
             Verb::HostCommitKeyShow,
             Verb::HostCommitKeyRequest,
+            Verb::DelegateIdentityInit,
+            Verb::DelegateIdentityShow,
+            Verb::DelegateIdentityRemove,
             Verb::HostLogin,
             Verb::HostLogout,
             Verb::HostStatus,
@@ -766,7 +781,7 @@ impl Verb {
     }
 
     /// The groups a help topic may name.
-    pub const GROUPS: [&'static str; 33] = [
+    pub const GROUPS: [&'static str; 34] = [
         "project",
         "env",
         "work",
@@ -784,6 +799,7 @@ impl Verb {
         "transfer",
         "trust",
         "host",
+        "delegate",
         "provider",
         "hosted",
         "events",
@@ -923,6 +939,13 @@ impl Verb {
                 Some("request") => Some((Verb::HostKeyRequest, 3)),
                 Some("rotate") => Some((Verb::HostKeyRotate, 3)),
                 Some("verify") => Some((Verb::HostKeyVerify, 3)),
+                _ => None,
+            },
+            // `delegate identity <act>` (spec 224).
+            ("delegate", Some("identity")) => match args.get(2).map(String::as_str) {
+                Some("init") => Some((Verb::DelegateIdentityInit, 3)),
+                Some("show") => Some((Verb::DelegateIdentityShow, 3)),
+                Some("remove") => Some((Verb::DelegateIdentityRemove, 3)),
                 _ => None,
             },
             // `host commit-key <act>` (spec 150).
@@ -1126,7 +1149,9 @@ pub fn help_text(topic: &[String]) -> String {
          The `trust` verbs are offline: every path is an explicit option, they read\n\
          no home or project, and `issuer-sign` signs only with `--confirm <digest>`.\n\
          `admission dry-run` evaluates a bundle under a policy from two files and\n\
-         writes nothing; a refusal is its answer, exit 1, not a failure.\n",
+         writes nothing; a refusal is its answer, exit 1, not a failure.\n\
+         The `delegate identity` verbs keep the secret and the key of a machine that\n\
+         is to decide for a person. The key decides nothing yet.\n",
     );
     out
 }
