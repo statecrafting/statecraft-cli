@@ -635,7 +635,7 @@ fn artifacts(
 }
 
 /// Whether an evidence reference states these bytes' digest and length.
-fn states(m: &BTreeMap<String, Value>, bytes: &[u8]) -> bool {
+pub(crate) fn states(m: &BTreeMap<String, Value>, bytes: &[u8]) -> bool {
     let digest = crate::hash::sha256_hex(bytes);
     text(m, "construction") == Some(FILE_BYTES)
         && text(m, "digest") == Some(digest.as_str())

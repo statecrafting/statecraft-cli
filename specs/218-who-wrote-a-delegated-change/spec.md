@@ -2,7 +2,7 @@
 id: "218-who-wrote-a-delegated-change"
 title: "The gate learns who wrote a change from two records its author's host signed, checks a critical kind's judges itself, and says which limits only the cell checked"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2027-01-02"
 summary: >
   Amends spec 172 for a delegated act. Its gate must see that the delegate does
@@ -15,6 +15,9 @@ summary: >
   answer says so.
 amends:
   - "172-signed-act-verification"
+extends:
+  # The reader of a delegated act and its tests.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
   - "127-host-signing-key"
   - "170-admission-policy-v3"
@@ -253,6 +256,23 @@ answer does not ratify this draft.
 on `spec.ratify`, the gate refuses the delegated act `delegation-not-admitted`. The limit
 asks for judges from another host, and a ratification has none. Cost: an owner who wants a
 delegate to ratify leaves `critical` off that kind.
+
+**2027-01-02 (implementation): what a cited record's item has to hold.** The item of a
+record the act cites also carries its attestation and its claim, and each names the next by
+digest. An item whose parts do not name each other, or an attestation the act does not
+cite, is `bundle-malformed`. An item with neither is read as a record the act does not cite. An id that no item has is `delegate-is-author`, and so are two
+cited acceptances. The act's id covers the chain, so the issuer's signature on that
+attestation is not asked for. Cost: a longer bundle for each record cited.
+
+**2027-01-02 (implementation): an item by the issuer is `bundle-malformed`.** Section 3.3
+lets a judge of the cell's own serve a critical kind. No spec defines a record that a cell
+produces, and the issuer signs for every record it only received, so such an item could not
+show whose record it is. Cost: none today, since no cell runs a judge.
+
+**2027-01-02 (implementation): the verb's part of the limits comes with the verb.** The
+reader gives the list for `cellOnly`. `act verify` prints it once it reads a delegated act,
+which it does not before all of spec 172 section 3.6 is built (section 3.4). Cost: until
+then this spec is not complete.
 
 ## 6. Open for the owner
 

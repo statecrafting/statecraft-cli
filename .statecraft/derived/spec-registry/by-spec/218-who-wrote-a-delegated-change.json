@@ -12,8 +12,18 @@
       "187-delivered-commit-binding",
       "216-acceptance-without-a-session"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "id": "218-who-wrote-a-delegated-change",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-who-wrote-the-change",
@@ -53,7 +63,7 @@
     "sectionDigests": {
       "1-purpose": "c2feef59f8d95259314da56b34fcd3214d9fdf7c1ff9288ba3572b7095469b5a",
       "2-territory": "85a2924bc4bb74fdee3e34584d65b0feec29fa0a189244eac62061ec8a6e1060",
-      "218-who-wrote-a-change-a-machine-decides-on-and-the-limits-it-decides-within": "937b045cf2033c74e31ff989fad0e83d78878cbf8b0346040a800f3ec81cde4c",
+      "218-who-wrote-a-change-a-machine-decides-on-and-the-limits-it-decides-within": "f41fd6f43a14b46fee8604b821d72c8914f812ae99933cd957c967b7b02a5de1",
       "3-1-who-wrote-the-change": "fee350c540faa83a4eb119dad9ce46d4880f1ac5c1469539b0ef05feef6b3879",
       "3-2-the-tree-that-is-compared": "2963198a021ae6b0f47efbc87a2958b6f12adc658c8f20c88ea91d802a817d99",
       "3-3-the-three-limits": "34ed5e8adaadc5562d5e57bb47c57b1dbe166258fb2d5df4fd597cc7a0737241",
@@ -62,7 +72,7 @@
       "3-6-the-platform": "be8af6c185fcf726c699a36f71f41aed73b9900eb544c0274dad2747a6a716dd",
       "3-behavior": "066f0420115093580281e72e7f88374ddef09701b34a8ca8e7cf0a8efe70587a",
       "4-out-of-scope": "190e32630f44129d8ba277e78999eb44964ab31321a560a7dd36f9b5f7ab2d24",
-      "5-resolved-decisions": "c1ef1b48d74602cf2df5be88a83d848c629e4c024068798b99f774dbe99bc648",
+      "5-resolved-decisions": "49036e54fc24f82400494189096cde82d6623e390c4891db2c9af44e2ec88dda",
       "6-open-for-the-owner": "2b0e6d49767270f78935f6f62a9e7f75e6c36da16dbf4541260ec8f92c5748c6",
       "verification": "8278a7bf04f37b93c1d3a2bd9867878f4a43182c972923a34933d31b7e2bdd4c"
     },
@@ -87,6 +97,6 @@
     "summary": "Amends spec 172 for a delegated act. Its gate must see that the delegate does not decide on its own work, and nothing it is given says who wrote the change. The act's bundle now carries two records signed by the author's host, the acceptance and the attempt's session, and the gate compares the accepted content with the change in front of it. Of the three limits a policy can set, the gate checks the one on critical kinds from the same records. The daily cap and the one on the principal's own work are the cell's alone, and the gate's answer says so.\n",
     "title": "The gate learns who wrote a change from two records its author's host signed, checks a critical kind's judges itself, and says which limits only the cell checked"
   },
-  "shardHash": "1759e67ba9aa2b0e4ba8d19b34c6c1d38897a73260539a2d3f03dbe1c09abdfa",
+  "shardHash": "feefd1b0293fe0287cf2401aaff4ccbba1a653f21d22962ebc03bf88edd8f1a0",
   "specVersion": "1.11.0"
 }

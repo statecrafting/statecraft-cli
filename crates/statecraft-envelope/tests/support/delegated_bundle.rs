@@ -173,7 +173,7 @@ pub fn artifact_claim(actor: &Principal, via: Option<&Via>) -> Value {
     }
 }
 
-fn sign_entry(issuer: &Signer, parents: Vec<EntryHash>, hlc: Hlc, payload: Cid) -> Entry {
+pub fn sign_entry(issuer: &Signer, parents: Vec<EntryHash>, hlc: Hlc, payload: Cid) -> Entry {
     UnsignedEntry::new(parents, issuer.public().id(), hlc, payload, BTreeMap::new())
         .unwrap()
         .sign(issuer)

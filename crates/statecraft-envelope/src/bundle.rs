@@ -68,12 +68,13 @@
 
 mod carriage;
 mod erasure;
-mod evidence;
+pub(crate) mod evidence;
 mod host_keys;
 mod late;
 
 pub use carriage::DELEGATION_VERIFIED;
 use erasure::{Erasure, Unreadable};
+pub(crate) use host_keys::states;
 pub use host_keys::{
     HOST_KEY_ENROLLED, HOST_KEY_REVOKED, HostAnchor, HostKeyFacts, HostReading, HostRecord,
 };
