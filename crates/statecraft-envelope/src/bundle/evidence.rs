@@ -39,6 +39,8 @@ const DELEGATION_GRANT: &str = "delegation.grant";
 /// 3.5).
 const ACCEPTANCE: &str = "acceptance";
 const VERDICT: &str = "review-verdict";
+/// The authoring attempt's own record of its session (spec 216 section 3.3).
+const SESSION: &str = "attempt-session";
 
 /// A `{ format, oid }` member of a registration; `None` for `null`, one absent
 /// and one that does not read.
@@ -281,8 +283,20 @@ fn tree_of(oid: &str) -> Option<CandidateTree> {
     })
 }
 
-/// The acceptance and the judge records of the authoring attempt (section
-/// 3.4), from the host records the bundle carries. A record that does not
+/// The authoring attempt's own record of its session. Two that name different
+/// sessions, or that different hosts signed, leave it open which is meant.
+fn authoring<'a>(
+    mut own: impl Iterator<Item = &'a Line>,
+    run: &str,
+    attempt: &str,
+) -> Option<RecordOrigin> {
+    let origin = |l: &Line| l.origin(run, attempt, l.text("session"));
+    let first = origin(own.next()?);
+    own.all(|l| origin(l) == first).then_some(first)
+}
+
+/// The authoring attempt's session, its acceptance and its judge records
+/// (section 3.4), from the host records the bundle carries. A record that does not
 /// read, or whose bytes are erased, may be a judge's with findings, so with
 /// one of them nothing is supplied.
 pub(super) fn independence(
@@ -302,6 +316,7 @@ pub(super) fn independence(
         return;
     };
     let of = |subject: &'static str| lines.iter().filter(move |l| l.subject == subject);
+    evidence.authoring = authoring(of(SESSION), run, attempt);
     // The one in force is the attempt's last (spec 082 section 3.5), which its
     // id numbers in the order of the run's record. Its time has to agree: a
     // clock set back, or two at one time, leaves it open which is meant.
@@ -505,6 +520,49 @@ mod tests {
             .map(|j| (j.in_force, j.tree.is_some()))
             .collect();
         assert_eq!(stands, [(false, false), (false, false), (true, true)]);
+    }
+
+    fn session(second: u32, host: &str, session: Json) -> RunRecord {
+        let detail = json!({"adapter": "claude-code", "model": "m", "session": session});
+        record(second, host, "attempt-session", detail)
+    }
+
+    #[test]
+    fn the_authoring_session_is_the_attempts_own_record() {
+        let out = read(&[session(1, "author", json!("s-1"))]);
+        let own = out.authoring.unwrap();
+        assert_eq!(own.session.session.as_deref(), Some("s-1"));
+        assert_eq!(own.session.host.as_deref(), Some("author"));
+        assert_eq!(
+            (own.session.run.as_str(), own.session.attempt.as_str()),
+            ("run-7", "2")
+        );
+        assert!(own.signed());
+        // Without an acceptance there is no other evidence.
+        assert!(out.acceptance.is_none() && out.judges.is_empty());
+        // The builder a verdict names is not that record.
+        let acceptance = accepted(10, "c1");
+        let digest = named(&acceptance);
+        let out = read(&[acceptance, verdict("no-findings", "c1", &digest)]);
+        assert!(out.authoring.is_none() && out.acceptance.is_some());
+    }
+
+    #[test]
+    fn an_authoring_session_that_is_not_clear_is_none() {
+        let first = || session(1, "author", json!("s-1"));
+        for (name, second, known) in [
+            ("the same again", session(2, "author", json!("s-1")), true),
+            ("another session", session(2, "author", json!("s-2")), false),
+            ("another host", session(2, "other", json!("s-1")), false),
+            ("no session", session(2, "author", Json::Null), false),
+        ] {
+            let out = read(&[first(), second]);
+            assert_eq!(out.authoring.is_some(), known, "{name}");
+        }
+        for none in [Json::Null, json!(""), json!(7)] {
+            let own = read(&[session(1, "author", none)]).authoring.unwrap();
+            assert_eq!(own.session.session, None);
+        }
     }
 
     #[test]

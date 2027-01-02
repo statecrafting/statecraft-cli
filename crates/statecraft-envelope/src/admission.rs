@@ -659,7 +659,10 @@ fn independence(
     critical: bool,
 ) -> Result<bool, &'static str> {
     let tree = evidence.tree.as_ref().ok_or("no-candidate")?;
-    let authoring = evidence.authoring.as_ref().ok_or("no-authoring-record")?;
+    let authoring = evidence
+        .authoring
+        .as_ref()
+        .ok_or("authoring-session-unrecorded")?;
     if authoring.session.run != authoring_exec.run
         || authoring.session.attempt != authoring_exec.attempt
     {
@@ -701,7 +704,11 @@ fn independence(
     if acceptance.tree.as_ref() != Some(tree) {
         return Err("acceptance-tree-mismatch");
     }
-    independent(&acceptance.origin)?;
+    // Spec 216 section 3.1: an acceptance names no session, and none is asked
+    // of it. Its host's enrolled signature is what shows who wrote it.
+    if !acceptance.origin.signed() {
+        return Err("evidence-unsigned");
+    }
     let mut shared = same_host(&acceptance.origin);
 
     let bound: Vec<&JudgeRecord> = evidence

@@ -1,32 +1,143 @@
 //! What the reader supplies for a delegated decision (spec 170 sections 3.3 to
 //! 3.6, spec 184 section 3): each case starts from a bundle whose decision
-//! meets every condition up to the evidence of independence, of which it
-//! carries none, and changes one thing.
+//! meets every condition up to the evidence of independence, and changes one
+//! thing: a record of the decision, or the host's records of the run (spec 216).
 
 use std::collections::BTreeMap;
 
+use serde_json::{Value as Json, json};
 use statecraft_envelope::admission::policy_eval_claim;
 use statecraft_envelope::attestation::{
-    APPROVAL, PredicateType, Principal, PrincipalKind, UnsignedAttestation,
+    APPROVAL, ARTIFACT, PredicateType, Principal, PrincipalKind, UnsignedAttestation,
 };
 use statecraft_envelope::bundle::{
     AdmissionCheck, DELEGATION_VERIFIED, HUMAN_ACT, policy_digest, verify,
 };
 use statecraft_envelope::cbor::{cid_of, encode};
-use statecraft_envelope::dimensions::Admission;
+use statecraft_envelope::dimensions::{Admission, DecisionKind};
 use statecraft_envelope::entry::Entry;
-use statecraft_envelope::fact::FactEnvelope;
-use statecraft_envelope::hash::Hash;
+use statecraft_envelope::fact::{EraseReason, FactEnvelope, Tombstone, TombstoneScope};
+use statecraft_envelope::hash::{Hash, sha256_hex};
+use statecraft_envelope::host::{
+    HostAuthorization, HostDomain, HostEnrolment, HostPayload, HostSignatureLine, RootSetV3,
+};
+use statecraft_envelope::issuer::VerifiedRootSet;
 use statecraft_envelope::value::Value;
 use statecraft_envelope::via::{Submitter, Via, with_registration_via};
 
 use super::delegated_bundle::{
     PLATFORM, Platform, Repo, at, granted_by, issuer, owner, revoked, root_set, signer, via,
 };
-use super::host_keys::{CELL, map, passkey_members, raw};
+use super::host_keys::{CELL, artifact, map, passkey_members, raw};
 use super::policy_v3;
 
 const DELEGATE: &str = "bot-1";
+const TREE: &str = "7ee07ee07ee07ee07ee07ee07ee07ee07ee07ee0";
+/// The host that ran the authoring attempt, and another that is enrolled too.
+const AUTHOR: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2e";
+const OTHER: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2f";
+
+/// One line of a run's record, and the host whose key signs it.
+#[derive(Clone)]
+struct Line {
+    subject: &'static str,
+    second: u32,
+    detail: Json,
+    signed: Option<&'static str>,
+}
+
+impl Line {
+    fn new(subject: &'static str, second: u32, detail: Json) -> Line {
+        Line {
+            subject,
+            second,
+            detail,
+            signed: Some(AUTHOR),
+        }
+    }
+
+    fn payload(&self) -> Json {
+        json!({
+            "kind": "evidence", "run_id": "run-7", "attempt": 1,
+            "subject": self.subject, "detail": self.detail,
+        })
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let at = format!("2026-09-21T14:13:{}Z", self.second);
+        json!({"id": "x", "timestamp": at, "payload": self.payload()})
+            .to_string()
+            .into_bytes()
+    }
+}
+
+/// The records of a run that was accepted and judged in another session.
+fn judged_run() -> Vec<Line> {
+    let acceptance = accepted(1, 21, TREE);
+    let named = sha256_hex(&serde_json::to_vec(&acceptance.payload()).unwrap());
+    vec![
+        Line::new(
+            "attempt-session",
+            20,
+            json!({"adapter": "a", "model": "m", "session": "writer"}),
+        ),
+        acceptance,
+        verdict(22, "no-findings", "judge", &named),
+    ]
+}
+
+fn accepted(id: u32, second: u32, tree: &str) -> Line {
+    let detail = json!({
+        "id": format!("acceptance-{id:06}"), "word": "accepted",
+        "candidate": "c0ffee", "tree": tree,
+    });
+    Line::new("acceptance", second, detail)
+}
+
+fn verdict(second: u32, word: &str, session: &str, acceptance: &str) -> Line {
+    let detail = json!({
+        "verdict": word, "candidate": "c0ffee", "acceptance": acceptance,
+        "reviewJudge": {"adapter": "a", "model": "m", "session": session},
+    });
+    Line::new("review-verdict", second, detail)
+}
+
+/// The owner's root set, which also enrols both hosts' keys.
+fn pinned() -> VerifiedRootSet {
+    let owner = owner();
+    let enrolled = |host: &str| {
+        let payload = HostPayload::Enrolment(HostEnrolment {
+            host_id: host.into(),
+            public_key: signer(host).public(),
+            not_before: at(0),
+            not_after: Some(at(60_000)),
+        });
+        HostAuthorization {
+            root_key_id: owner.public().id(),
+            signature: owner.sign(payload.kind().domain(), &payload.canonical_bytes()),
+            payload,
+        }
+    };
+    RootSetV3 {
+        base: root_set(&owner, &issuer()),
+        host_enrolments: vec![enrolled(AUTHOR), enrolled(OTHER)],
+        host_revocations: vec![],
+        commit_key_enrolments: None,
+        commit_key_revocations: None,
+    }
+    .verify()
+    .unwrap()
+}
+
+/// What is erased of the bundle's artifacts.
+#[derive(Clone, Copy, PartialEq)]
+enum Erased {
+    Nothing,
+    /// A record's bytes.
+    Record,
+    /// The claim that said of an artifact what it was.
+    Kind,
+}
 
 /// One bundle with one delegated approval.
 #[derive(Clone)]
@@ -47,6 +158,10 @@ struct Setup {
     chain: Option<&'static str>,
     /// Whether the cell recorded that it verified the chain.
     recorded: bool,
+    /// The host's records of the authoring run.
+    records: Vec<Line>,
+    erased: Erased,
+    critical: bool,
 }
 
 impl Default for Setup {
@@ -62,6 +177,9 @@ impl Default for Setup {
             confirmed: "delegate",
             chain: None,
             recorded: true,
+            records: Vec::new(),
+            erased: Erased::Nothing,
+            critical: false,
         }
     }
 }
@@ -157,7 +275,7 @@ fn registered(s: &Setup, delegation: &str) -> Repo {
     let body = BTreeMap::from([
         ("repository".into(), Value::text("11".repeat(32))),
         ("commit".into(), object("c0ffee")),
-        ("tree".into(), or_null(s.tree, "7ee")),
+        ("tree".into(), or_null(s.tree, TREE)),
         ("base".into(), or_null(s.base, "ba5e")),
         ("registeredBy".into(), Value::text("kim")),
     ]);
@@ -209,9 +327,11 @@ fn act(r: &mut Repo, s: &Setup, means: &Via) -> Value {
 
 /// The condition the one decision fails, and the reason within it.
 fn failed(s: &Setup) -> (&'static str, &'static str) {
-    let set = root_set(&owner(), &issuer());
-    let pinned = set.verify().unwrap();
-    let policy = policy_v3(true);
+    let pinned = pinned();
+    let mut policy = policy_v3(true);
+    if s.critical {
+        policy.critical_decision_kinds = vec![DecisionKind::ReviewDecide];
+    }
     let mut p = Platform::new(issuer());
     let own = grant(&mut p, "kim", &Setup::default());
     let id = grant(&mut p, "sam", s);
@@ -239,6 +359,51 @@ fn failed(s: &Setup) -> (&'static str, &'static str) {
         ]);
         r.attest_about(decision, DELEGATION_VERIFIED, verified);
     }
+    let mut kept = BTreeMap::new();
+    for line in &s.records {
+        let bytes = line.bytes();
+        if let Some(host) = line.signed {
+            let hash = format!("sha256:{}", "0".repeat(64));
+            let signature = HostSignatureLine::sign(
+                &signer(host),
+                HostDomain::RunRecord,
+                host,
+                &bytes,
+                Some(&hash),
+            )
+            .unwrap()
+            .to_bytes();
+            r.attest(
+                ARTIFACT,
+                artifact("statecraft-cli/host-signature", &signature),
+            );
+            kept.insert(raw(&signature).to_string_key(), signature);
+        }
+        r.attest(ARTIFACT, artifact("statecraft-cli/run-record", &bytes));
+        kept.insert(raw(&bytes).to_string_key(), bytes);
+    }
+    let mut tombstones = Vec::new();
+    if s.erased != Erased::Nothing {
+        // An artifact beside the run's own, of which something is erased.
+        let bytes = b"once a record".to_vec();
+        let claim = artifact("statecraft-cli/run-record", &bytes);
+        r.attest(ARTIFACT, claim.clone());
+        let target = match s.erased {
+            Erased::Record => raw(&bytes),
+            _ => cid_of(&claim),
+        };
+        if s.erased == Erased::Kind {
+            r.objects.remove(&target.to_string_key());
+            kept.insert(raw(&bytes).to_string_key(), bytes);
+        }
+        let erasure = Tombstone {
+            target,
+            reason: EraseReason::Erasure,
+            scope: TombstoneScope::Object,
+        };
+        tombstones.push(erasure.to_fact().canonical_bytes());
+        r.append(&erasure.to_fact());
+    }
     let submitter = Submitter::new(
         Principal::new(PrincipalKind::Human, "kim"),
         Some(via(&own, None)),
@@ -259,7 +424,8 @@ fn failed(s: &Setup) -> (&'static str, &'static str) {
         vec![decision],
         Some(p.delegations()),
     );
-    b.artifacts = Some(BTreeMap::new());
+    b.artifacts = Some(kept);
+    b.tombstones = tombstones;
     let v = verify(&b, &pinned, PLATFORM, Some(&policy));
     assert_eq!(v.divergence, None);
     // A cell that had counted it: the admission is not reproduced.
@@ -283,7 +449,7 @@ fn failed(s: &Setup) -> (&'static str, &'static str) {
 fn a_whole_delegated_decision_lacks_only_the_evidence_of_independence() {
     assert_eq!(
         failed(&Setup::default()),
-        ("evidence", "no-authoring-record")
+        ("evidence", "authoring-session-unrecorded")
     );
 }
 
@@ -323,4 +489,96 @@ fn each_record_of_a_delegated_decision_is_read_from_the_bundle() {
         change(&mut s);
         assert_eq!(failed(&s), expected, "case {i}");
     }
+}
+
+/// Specs 170 section 3.4 and 216 section 3.5, from a whole bundle: with the
+/// run's own records the evidence holds, and what is missing then is the owner
+/// key set. Each row changes one of those records.
+#[test]
+fn the_runs_records_are_read_from_a_whole_bundle() {
+    type Change = fn(&mut Setup);
+    let cases: [(&str, Change, (&str, &str)); 13] = [
+        ("whole", |_| {}, ("chain", "no-owner-key-set")),
+        (
+            "no session record",
+            |s| drop(s.records.remove(0)),
+            ("evidence", "authoring-session-unrecorded"),
+        ),
+        (
+            "a session record with no session",
+            |s| s.records[0].detail["session"] = Json::Null,
+            ("evidence", "authoring-session-unrecorded"),
+        ),
+        (
+            "an unsigned session record",
+            |s| s.records[0].signed = None,
+            ("evidence", "authoring-record-unsigned"),
+        ),
+        (
+            "no acceptance",
+            |s| drop(s.records.remove(1)),
+            ("evidence", "no-acceptance"),
+        ),
+        (
+            "an unsigned acceptance",
+            |s| s.records[1].signed = None,
+            ("evidence", "evidence-unsigned"),
+        ),
+        (
+            "an acceptance of another tree",
+            |s| s.records[1] = accepted(1, 21, &"ab".repeat(20)),
+            ("evidence", "acceptance-tree-mismatch"),
+        ),
+        (
+            "no judge",
+            |s| drop(s.records.remove(2)),
+            ("evidence", "no-judge"),
+        ),
+        (
+            "a judge in the author's session",
+            |s| s.records[2].detail["reviewJudge"]["session"] = json!("writer"),
+            ("evidence", "same-session"),
+        ),
+        (
+            "a judge with findings",
+            |s| s.records[2].detail["verdict"] = json!("findings"),
+            ("evidence", "judge-findings"),
+        ),
+        (
+            "a critical kind judged on the author's host",
+            |s| s.critical = true,
+            ("evidence", "judge-from-authoring-host"),
+        ),
+        (
+            "another record erased",
+            |s| s.erased = Erased::Record,
+            ("evidence", "authoring-session-unrecorded"),
+        ),
+        (
+            "an artifact that no longer says what it was",
+            |s| s.erased = Erased::Kind,
+            ("evidence", "authoring-session-unrecorded"),
+        ),
+    ];
+    for (name, change, expected) in cases {
+        let mut s = Setup {
+            records: judged_run(),
+            ..Setup::default()
+        };
+        change(&mut s);
+        assert_eq!(failed(&s), expected, "{name}");
+    }
+}
+
+/// The judge's record signed by another enrolled host: for a critical kind too
+/// the evidence holds.
+#[test]
+fn a_judge_on_another_host_serves_a_critical_kind() {
+    let mut s = Setup {
+        records: judged_run(),
+        critical: true,
+        ..Setup::default()
+    };
+    s.records[2].signed = Some(OTHER);
+    assert_eq!(failed(&s), ("chain", "no-owner-key-set"));
 }
