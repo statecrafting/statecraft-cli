@@ -1,7 +1,7 @@
 ---
 id: "222-a-replaced-acceptance-keeps-its-author"
 title: "An attempt stays an author of every content it has an acceptance of, also after a later acceptance replaced that one"
-status: draft
+status: approved
 implementation: pending
 created: "2027-01-02"
 summary: >
@@ -268,7 +268,7 @@ Cost: the hold waits for two things instead of one.
 
 ## 6. Open for the owner
 
-Whether sections 3.1 to 3.5 stand as written. Recommended: yes.
+Nothing.
 
 ## Verification
 

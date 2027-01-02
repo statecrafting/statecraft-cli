@@ -70,7 +70,7 @@
     "sectionDigests": {
       "1-purpose": "c3772f814fcd824be0fdee25a86e902e48edb2a792566fd6d7191bc72becde0a",
       "2-territory": "ef3cdefc5eb94fa7b323242ff07a9ffe35b95b5ec68e681c1eded7c846021ce3",
-      "222-a-replaced-acceptance-keeps-its-author": "1298418cf5a4b2251d1eb057b0387400c4f5006aa14b2db9a78a643170d4baa0",
+      "222-a-replaced-acceptance-keeps-its-author": "3a665062b77c51ef602f18d2c77d671b57869a4bdded01fbd8fd30217aba8e81",
       "3-1-every-acceptance-of-the-content": "3c46e2cf30405c3dcafe280a2f16fc1ee12de8e5e239a01f6712b8bf889f5d34",
       "3-2-whose-attempt-and-which-acceptance-is-in-force": "3618bcd0725a8051b372398324c25f090531846a433ba1c58fb7182fa64ebc63",
       "3-3-what-a-replaced-acceptance-does-not-do": "16cb03855d183da14a7635295cec8714740890e67e948ea36f48af9ba5235d4f",
@@ -81,7 +81,7 @@
       "3-behavior": "96a43abc271fef23d5ebb96c24eb5eba56dadb3a204755a3a47bfabf3c90a057",
       "4-out-of-scope": "3adfeb2f5090f67da7e6fa9470f8f5a758fdbdb657277b8f7c5dc319cc4a0eca",
       "5-resolved-decisions": "16ef268f7b9e7bf5065bba6405559ce4c139bcfd4a36352315e450b7682563b7",
-      "6-open-for-the-owner": "2625708c63cf1591c39e56a804c875db31aee1bcbf3cc7eaf9699b6bedb063da",
+      "6-open-for-the-owner": "c3a6c686720b0e258ab32a9f2ed7606be30c2849d92fb5bc4164e153c95a3784",
       "verification": "3d6163593ced8b6aa17a719a7383397e4d58acfbac1aae8e65e2f01b958e21a7"
     },
     "sectionHeadings": [
@@ -102,10 +102,10 @@
       "Verification"
     ],
     "specPath": "specs/222-a-replaced-acceptance-keeps-its-author/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 219 section 3.1, which takes an attempt's last acceptance as the one that says what it wrote. Every acceptance of the candidate's tree now makes its attempt an author, in force or replaced. An attempt is one host's, and only the same host's later acceptance replaces one. A lost `attempt-session` record that nothing shows to be an author's no longer leaves a decision uncounted. A record signed by the keys of two hosts is nobody's, which amends spec 204 section 3.5. Spec 218 reads attempts the same way. Amends spec 179 section 3.2: no delegated decision counts before this is built.\n",
     "title": "An attempt stays an author of every content it has an acceptance of, also after a later acceptance replaced that one"
   },
-  "shardHash": "34f198ff1a6fd7a3eb4db185a7bbcbea5d416a400e562d5bef6632dce9bf4acb",
+  "shardHash": "04985e0f8a7f00d9bcb8b7fd3d453a54ae3f883380f657a1fdafbddf610cb962",
   "specVersion": "1.11.0"
 }

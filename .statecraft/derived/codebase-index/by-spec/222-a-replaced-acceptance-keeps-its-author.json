@@ -16,8 +16,8 @@
     ],
     "implementingPaths": [],
     "specId": "222-a-replaced-acceptance-keeps-its-author",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "34f198ff1a6fd7a3eb4db185a7bbcbea5d416a400e562d5bef6632dce9bf4acb"
+  "shardHash": "04985e0f8a7f00d9bcb8b7fd3d453a54ae3f883380f657a1fdafbddf610cb962"
 }
