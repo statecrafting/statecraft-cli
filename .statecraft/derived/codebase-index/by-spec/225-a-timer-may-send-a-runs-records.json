@@ -1,0 +1,17 @@
+{
+  "mapping": {
+    "amends": [
+      "123-run-record-submission",
+      "154-delegated-run-lifecycle"
+    ],
+    "dependsOn": [
+      "123-run-record-submission",
+      "154-delegated-run-lifecycle"
+    ],
+    "implementingPaths": [],
+    "specId": "225-a-timer-may-send-a-runs-records",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "2114ab78a0ca96df452a4a75149ed6700612bbf8851fdb27ca0777b0c7b8ed4d"
+}

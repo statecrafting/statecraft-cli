@@ -1,0 +1,60 @@
+{
+  "record": {
+    "amends": [
+      "123-run-record-submission",
+      "154-delegated-run-lifecycle"
+    ],
+    "created": "2027-01-02",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "123-run-record-submission",
+      "154-delegated-run-lifecycle"
+    ],
+    "id": "225-a-timer-may-send-a-runs-records",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-who-may-start-it",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "For a delegated run, `hosted submit-records` is started by a person or by a timer that person set up; no other verb, no step of a run, a loop or a review, no hook and no host-mode worker starts it, and the product sets up no timer; for a chainless run, and for `hosted submit`, only the person starts it, as before."
+      },
+      {
+        "anchor": "3-2-started-again-and-again",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Started again where the local ledger of spec 123 section 3.7 holds every record that may be sent as accepted by that cell, the verb makes no request; a group whose answer was lost is sent again with the same key and the same bytes; and without a terminal the verb asks nothing and ends with the word it has."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "9013031cb0b25d1cfa7af45b01fa93c4a665700d30a946db72fdf31a7f5c9c15",
+      "2-territory": "99c2897d44ce9874ba8014e4b32017c8d3dc622834ad48eeeca4366f97915e8c",
+      "225-a-timer-may-send-a-run-s-records": "058e7fd1c8870e736a0f8af546f618b3d5761a7418c31f994044b5ce20ed5537",
+      "3-1-who-may-start-it": "1ba0fdbdcade943b99d3cd47149c5511a1df411c35a4c5418b9097c995c384f8",
+      "3-2-started-again-and-again": "fd1eb83b5b06fd5f89c4dbd1727f6cd5825204c44739fbcd56f631b1756612b3",
+      "3-behavior": "89b8f55363c4ed416f73e896dffbbf5af38d4771c566d51d054ee5037e2513ed",
+      "4-out-of-scope": "60a37e9926822db0fd4096cec5187506e064b5240f52641888748bf79b96e3a5",
+      "5-resolved-decisions": "f805f68a232d8a0236178069250fb30308a76b05d1cc7567e627f889f62827ee",
+      "6-open-for-the-owner": "c04add96dbcd6dad3af1af6e6e0b4520e21383c3c2526c47f12f23d4d4a3e472",
+      "verification": "03a1eed4f1d32e81f670685c0bcdcaeb9b366014fc837ed29d0f824f20c2c0c5"
+    },
+    "sectionHeadings": [
+      "225: A timer may send a run's records",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Who may start it",
+      "3.2 Started again and again",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/225-a-timer-may-send-a-runs-records/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 123 section 3.1 and spec 154 section 3.7, which leave every submission of a run's records to a person. For a delegated run, a timer that the person set up may start `hosted submit-records` too. No run, loop, hook or host worker does. What may be sent, under which chain and in which order stays as it is.\n",
+    "title": "A timer that a person set up may start the submission of a delegated run's change and records, and the run itself never does"
+  },
+  "shardHash": "2114ab78a0ca96df452a4a75149ed6700612bbf8851fdb27ca0777b0c7b8ed4d",
+  "specVersion": "1.11.0"
+}

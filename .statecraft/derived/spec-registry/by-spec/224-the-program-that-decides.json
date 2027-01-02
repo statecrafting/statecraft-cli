@@ -1,0 +1,124 @@
+{
+  "record": {
+    "amends": [
+      "006-command-surface",
+      "116-question-judge-runner-and-inputs",
+      "154-delegated-run-lifecycle"
+    ],
+    "created": "2027-01-02",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "006-command-surface",
+      "038-hosted-client",
+      "082-judges-and-decision",
+      "116-question-judge-runner-and-inputs",
+      "123-run-record-submission",
+      "127-host-signing-key",
+      "150-host-request-and-commit-key",
+      "154-delegated-run-lifecycle",
+      "170-admission-policy-v3",
+      "184-delegated-decision-names-delegate",
+      "217-renewal-and-revocation",
+      "219-every-author-and-every-finding",
+      "222-a-replaced-acceptance-keeps-its-author"
+    ],
+    "id": "224-the-program-that-decides",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-verbs-and-who-starts-them",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "`delegate decide` takes one registered revision, makes at most one decision and ends; only a person or a timer that person set up starts it, and no run, loop, hook or message from the hub does."
+      },
+      {
+        "anchor": "3-2-the-two-secrets",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The machine's client secret is read from standard input alone and its signing key is made on the host; each is kept in a file of its own in the host directory, readable by its owner only, and neither, nor the token the secret is exchanged for, appears in an argument, an environment, an output, an error, a log, a record or a model session."
+      },
+      {
+        "anchor": "3-3-what-is-left-to-the-person-before-a-pass-is-asked-for",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Before a pass is asked for, the evidence is read with the reader's own rules of authors, acceptance and findings, and each row of section 3.3's table leaves the decision to the person, with its word."
+      },
+      {
+        "anchor": "3-4-the-answer",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The answer is formed by a model session with the limits of a judge session, over the change taken from a local repository whose tree equals the registered one; it is `approve`, `request-changes` or `leave`, read from a closed form, and anything else is `leave`."
+      },
+      {
+        "anchor": "3-5-the-act",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "The act is asked for and signed only after the pass was renewed where needed and the revision, the policy and the evidence were read again and are unchanged, and only where every member of the bytes the cell returned equals what section 3.5 names; after a renewal the act is asked for anew."
+      },
+      {
+        "anchor": "3-6-a-lost-answer",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "An act whose answer was lost is confirmed again, and a start never asks for a second act after it sent a signature; where the cell says that the act expired unrecorded, the next start may decide anew; where the cell cannot say what became of it, the result is `unknown`, and no later start on this host decides that revision until a person has looked."
+      },
+      {
+        "anchor": "3-7-what-is-recorded",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "A start on a revision whose evidence and policy are what they were when it was left to the person ends at once with the recorded word, asks for no pass and starts no session."
+      },
+      {
+        "anchor": "3-9-before-a-release-carries-it",
+        "id": "R-8",
+        "kind": "requirement",
+        "text": "No release carries the verb before the platform's texts that section 3.9 names are in force and this product's reader counts a delegated decision."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "d65e80f813abaeae7ec0392c46c14301d341749f3fa434cab135c72e2d16db34",
+      "2-territory": "4b4b22c0490613101f171aafb8f59db98456775701c2e5061d3728e36f7905c4",
+      "224-the-program-that-decides": "6746f686a94d262343ab8ae1ef4ec3c3357375310450fe68ecf156ae760b8e6f",
+      "3-1-the-verbs-and-who-starts-them": "2f0752f4957aa8bcbee436bdc69d0596d6018c8ff0393b3a508392adf92422ab",
+      "3-10-the-amended-specs": "0271ca2a805b934b4d729c8958916dfff9b7228b36d5e9bce8c285774bce0a6a",
+      "3-2-the-two-secrets": "6e9dfcf07d2da9a1290bd08bf2ae61cf60fe2399e34a5a9738880ca830578b81",
+      "3-3-what-is-left-to-the-person-before-a-pass-is-asked-for": "05ba937e38b5d30505ae75a7beafbb5751f31646c992a31f41b2f24b42b3b0fc",
+      "3-4-the-answer": "f2de4d01d443b8600da6b9a8935725335afdb871f4794a4f01fdd5e490939916",
+      "3-5-the-act": "89779a8213ec144378f5730d5d374ee2ba4a29f8974ee576508b04d0fdd83d15",
+      "3-6-a-lost-answer": "a5d832f8122af1457fae2dc61306f483d76369ab4ed529f636a0cc750dd42b20",
+      "3-7-what-is-recorded": "4a5478d95966190f36b6e9f06e4aa3b3e096001e51bace4944415cb7d62f8e89",
+      "3-8-when-something-ends": "e10694ce220bb88bb3063eb3cfe1e22534279f4e897961ff2425fbcf9181afaf",
+      "3-9-before-a-release-carries-it": "234c0ada446aa3b47c1eb2e9b7311c0adf1a2adbce1bf3c08c170a33a2c81683",
+      "3-behavior": "8ccf636b15193c2cd437d3844a65a85b482c12ddef46528322d734df43710003",
+      "4-out-of-scope": "e29784bcbcb9f52c57ed9b2b32bd8c0345ca1e119fc69671395933f1c2d6af56",
+      "5-resolved-decisions": "20de0cefbd09257fa699be41de5dd26a7c5875488df748781f934fc32254ad72",
+      "6-open-for-the-owner": "38d5521cd4cfa78a8d566e096be08f67c2086c7f9b4877f04247ce0f8e733634",
+      "verification": "e278adbaeb4107c3dafca8b0cb03f5ebc86d7a68b8513c0076fd96e746b4d2c5"
+    },
+    "sectionHeadings": [
+      "224: The program that decides",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The verbs and who starts them",
+      "3.2 The two secrets",
+      "3.3 What is left to the person before a pass is asked for",
+      "3.4 The answer",
+      "3.5 The act",
+      "3.6 A lost answer",
+      "3.7 What is recorded",
+      "3.8 When something ends",
+      "3.9 Before a release carries it",
+      "3.10 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/224-the-program-that-decides/spec.md",
+    "status": "approved",
+    "summary": "The command line's half of a delegated decision. `delegate decide` reads one registered revision and its evidence from the cell, lets a closed-off model session form an answer, and signs the act the cell returns with the machine's own key. It decides nothing that is critical, erased, unsigned or contradicted by a finding: those go to the person, with the reason. Its two secrets stay in the host directory and never reach the model session. No release carries it before the platform's matching texts are in force.\n",
+    "title": "A machine a person has named decides a waiting review under that person's grant: one revision, one answer, signed with its own key, and whatever is unclear goes to the person"
+  },
+  "shardHash": "f9c5cf6561db992ec5041ab6c6be41d772087e5f56b2e978beb9ec80721db13e",
+  "specVersion": "1.11.0"
+}
