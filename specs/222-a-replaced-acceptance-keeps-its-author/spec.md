@@ -2,7 +2,7 @@
 id: "222-a-replaced-acceptance-keeps-its-author"
 title: "An attempt stays an author of every content it has an acceptance of, also after a later acceptance replaced that one"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2027-01-02"
 summary: >
   Amends spec 219 section 3.1, which takes an attempt's last acceptance as the
