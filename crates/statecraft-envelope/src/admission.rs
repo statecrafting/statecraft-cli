@@ -505,8 +505,8 @@ fn conditions(
         return uncounted("not-self-made", "submission-delegation");
     }
     // The delegate did not register the revision. Identifiers alone are
-    // compared: `registeredBy` gives no kind, so whole principals would never
-    // match a machine (spec 184 section 3.7).
+    // compared, whatever kind either record gives: the stricter of the two
+    // (spec 184 section 3.7).
     let registrant = &input.submitter.principal().id;
     if registrant.is_empty() || decision.reviewer.id.is_empty() {
         return uncounted("not-self-made", "registrant-or-delegate-unread");

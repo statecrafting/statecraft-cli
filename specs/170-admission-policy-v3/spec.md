@@ -2,7 +2,7 @@
 id: "170-admission-policy-v3"
 title: "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-18"
 summary: >
   Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in
@@ -375,6 +375,34 @@ not a key of the offline root set, and which set `root` is read against is
 the owner's to settle. Spec 161's tests that a version 3 policy is refused
 now use version 4. Section 3.6's reader and item 7's `hosted decision` wait
 on the platform's bundle carriage of these inputs.
+
+**2027-01-01 (implementation): the reader supplies each delegated decision's own
+records.** Under version 3 with the switch on, and once the bundle is whole by
+spec 190, the reader hands the evaluator what conditions 1 to 6 of section 3.3
+read:
+
+- the registration's `tree`, and whether it names a `base`;
+- the cell's record of the chain, with its root read as the passkey credential
+  whose assertion over the grant's act verified, when the record names that one;
+- the grant, and its own act when that act's record checks under the pinned root
+  set and names the grant's tenant: its actor, assurance and delegate;
+- whether the bundle carries a revocation of the delegation;
+- the decision's time, which is its attestation's. That is the cell's, and not
+  before the act's own, so a grant that ended between the two counts as ended.
+
+A decision with `via` is bound to the registration by the delegate's own act
+alone: one a delegate's signature confirmed, whose role names the delegation and
+the chain that `via` names. Any other act leaves it unbound. Cost: the envelope
+takes the cell's word that this signature verified, as section 3.5 has it for the
+chain.
+
+Each delegated approval's count, and the first condition it fails, is in the
+verification's result; `hosted decision` does not show it yet.
+
+Not supplied yet: the evidence of section 3.4 and the owner key set of spec 179.
+So every delegated decision counts as none at the latest by condition 7, and spec
+179's hold stands behind it. The dry run of spec 049 pins no root set, so it
+supplies none of this.
 
 ## 6. Open for the owner
 

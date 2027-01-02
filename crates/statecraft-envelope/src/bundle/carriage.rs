@@ -27,11 +27,11 @@ const KEPT: [&str; 2] = ["statecraft-cli/run-record", "statecraft-cli/host-signa
 pub(super) const FILE_BYTES: &str = "file-bytes-sha256";
 
 /// A chain record's claim.
-struct ChainClaim {
-    chain: String,
-    depth: i64,
+pub(super) struct ChainClaim {
+    pub(super) chain: String,
+    pub(super) depth: i64,
     act: String,
-    credential: Vec<u8>,
+    pub(super) credential: Vec<u8>,
 }
 
 /// Every check section 3.2 makes under any pinned policy and, when `counts`,
@@ -121,7 +121,7 @@ pub(super) fn check(
 
 /// The chain records by the decision each is about, `None` for one whose claim
 /// is erased. Signatures were verified as every attestation's is.
-fn chain_records(
+pub(super) fn chain_records(
     r: &mut Reader<'_>,
     resolved: &Resolved,
 ) -> Result<BTreeMap<Hash, Option<ChainClaim>>, String> {

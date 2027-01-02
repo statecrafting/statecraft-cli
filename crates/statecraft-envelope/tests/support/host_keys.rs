@@ -37,16 +37,16 @@ const DIGEST: &str = "8cb604feb24129ba4459c9c3e7688e02aafab3d5bb621af230bddc6c34
 const TENANT: &str = "acme";
 const HOST: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2e";
 const OTHER_HOST: &str = "0190a7c4-5b1e-7c3a-9d2f-4e6a8b0c1d2f";
-const CELL: &str = "https://cell.example.test";
+pub(super) const CELL: &str = "https://cell.example.test";
 const HASH: &str = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
-fn map(members: Vec<(&str, Value)>) -> Value {
+pub(super) fn map(members: Vec<(&str, Value)>) -> Value {
     members
         .into_iter()
         .fold(Value::map(), |m, (k, v)| m.with(k, v).unwrap())
 }
 
-fn raw(bytes: &[u8]) -> Cid {
+pub(super) fn raw(bytes: &[u8]) -> Cid {
     Cid {
         codec: Codec::Raw,
         hash: Hash::of(bytes),
@@ -196,7 +196,7 @@ fn b64url(bytes: &[u8]) -> String {
 }
 
 /// A passkey's assertion over `act`, and the credential it verifies under.
-fn passkey_members(act: &[u8]) -> Vec<(&'static str, Value)> {
+pub(super) fn passkey_members(act: &[u8]) -> Vec<(&'static str, Value)> {
     let key = Ed25519KeyPair::from_seed_unchecked(&Hash::of(b"TEST-ONLY passkey").0).unwrap();
     let mut cose = vec![0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x06, 0x21, 0x58, 0x20];
     cose.extend_from_slice(key.public_key().as_ref());
@@ -231,7 +231,7 @@ fn passkey_members(act: &[u8]) -> Vec<(&'static str, Value)> {
 }
 
 /// Append `fact` to the run at `ms`.
-fn append(p: &mut Platform, fact: &FactEnvelope, ms: i64) {
+pub(super) fn append(p: &mut Platform, fact: &FactEnvelope, ms: i64) {
     let entry = UnsignedEntry::new(
         vec![p.entries.last().unwrap().hash()],
         p.issuer.public().id(),
