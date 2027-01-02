@@ -1,7 +1,7 @@
 ---
 id: "220-job-time-limits"
 title: "Setup profile revision 56: every job of the CI workflow ends by a time limit, and a job that the limit ended is red in ci-gate"
-status: draft
+status: approved
 implementation: pending
 created: "2027-01-02"
 summary: >
@@ -113,14 +113,14 @@ one project and under 24 in every other, and no other job took more than 7. Cost
 **2027-01-02 (drafting): `cancelled` is what the limit gives.** Two AI review jobs of this
 repository ended `cancelled` after 20.2 minutes, which is that job's limit.
 
+**2027-01-02 (owner's decision of that date, as recommended): the code job's default is 120
+minutes.** An honest run of 62 minutes has been measured, and a project that upgrades
+without reading this must not lose one. Cost: a project with few runners sets a lower value
+itself.
+
 ## 6. Open for the owner
 
-1. **The default for the code job.**
-   (a) 120 minutes, and each project can set its own.
-   (b) 60 minutes, and a project that needs more sets it.
-   **Recommendation:** (a). With (b), a project that upgrades without reading this can
-   lose an honest run of 62 minutes.
-   **Consequence:** a project with few runners should set a lower value itself.
+Nothing.
 
 ## Verification
 
