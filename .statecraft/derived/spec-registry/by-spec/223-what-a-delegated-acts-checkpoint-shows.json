@@ -1,0 +1,57 @@
+{
+  "record": {
+    "amends": [
+      "172-signed-act-verification"
+    ],
+    "created": "2027-01-02",
+    "dependsOn": [
+      "172-signed-act-verification"
+    ],
+    "id": "223-what-a-delegated-acts-checkpoint-shows",
+    "implementation": "n-a",
+    "obligations": [
+      {
+        "anchor": "3-1-what-the-bundle-shows",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "What is said of a delegated act's bundle claims no more than section 3.1: the checkpoint's scope and the completeness of the revocations and policy links are the word of whoever made the bundle, and the grant's expiry bounds when an act can be made, not how long it passes."
+      },
+      {
+        "anchor": "3-2-before-the-gate-admits-one",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "No release's gate admits a delegated act on a pull request before a later approved spec says how the end of the delegate's power reaches an act made before it, and that spec is built."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "10d8efbcfa80e9a99709bf90696ea1432d0e609658ad90182daa3b3c1f5006c8",
+      "2-territory": "de9193d3f91baeb6f38a57df7e187e9f243cea4f40fbbfba15d69a976dea74ac",
+      "223-what-a-delegated-act-s-checkpoint-shows": "21c6ef34988d39777e6733729f1a7d9534e7f5278cb39cc0bb22ed52e3e6ee4b",
+      "3-1-what-the-bundle-shows": "7329a50a2c1375e60024c5b363d07543445b71452ba72be17808bcc51bbb4b82",
+      "3-2-before-the-gate-admits-one": "617850fb73be6f95f4228db1a244c60db34548ef6dd58f36f93a15ebfa16855e",
+      "3-behavior": "c6d0123dd52823afd460498209799f8ac3f2188b8db74fa4aac66f8c7c409038",
+      "4-out-of-scope": "d4845aff78bba54269b0a754ff825df6f15a2f290b88feeebd8a81073ac720d5",
+      "5-resolved-decisions": "5ffff34df7a3b30ccfa29259ba9ab7fffdc5b06e785a45f99309406cb2f35c00",
+      "6-open-for-the-owner": "e90a56aa53e6bc538e8f7d52d3da8627a2c04cca7baa57f2925d88866a7c3ee3",
+      "verification": "a9d92b1a5df3915af94cd988d47200e6432f9c06723ec708ae5b12ff89b0e149"
+    },
+    "sectionHeadings": [
+      "223: What a delegated act's checkpoint shows",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What the bundle shows",
+      "3.2 Before the gate admits one",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/223-what-a-delegated-acts-checkpoint-shows/spec.md",
+    "status": "draft",
+    "summary": "Clarifies spec 172 section 3.6. The scope of the checkpoint in a delegated act's bundle, and that the bundle's revocations and policy links are complete, are the word of whoever made the bundle. The grant's expiry bounds when an act can be made, and not how long it passes. The gate admits no delegated act on a pull request before a later spec lets the end of the delegate's power reach the acts made before it. No code changes.\n",
+    "title": "What the checkpoint and the grant's expiry show in a delegated act's bundle, and what has to be there before the gate admits one"
+  },
+  "shardHash": "71914ce8ddab3f2e003cb7bce9b1577a4bfe4c242f129f0977d9fcd83a24c85e",
+  "specVersion": "1.11.0"
+}
