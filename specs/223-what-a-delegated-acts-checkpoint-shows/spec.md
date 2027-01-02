@@ -1,7 +1,7 @@
 ---
 id: "223-what-a-delegated-acts-checkpoint-shows"
 title: "What the checkpoint and the grant's expiry show in a delegated act's bundle, and what has to be there before the gate admits one"
-status: draft
+status: approved
 implementation: n-a
 created: "2027-01-02"
 summary: >
@@ -87,7 +87,7 @@ bundle once, for both readers. Cost: until then a check is run that shows no mor
 
 ## 6. Open for the owner
 
-Whether sections 3.1 and 3.2 stand as written. Recommended: yes.
+Nothing.
 
 ## Verification
 
