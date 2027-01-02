@@ -1,7 +1,7 @@
 ---
 id: "149-host-key-auth-no-refresh-token"
 title: "Once the device grant binds a host, the host holds no refresh token of the person's and authenticates to the hub with its enrolled key"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >

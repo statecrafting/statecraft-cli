@@ -5,6 +5,7 @@
 //! values are kebab-case. Every binary test that parses `--json` output parses
 //! it through [`from_output`] or [`from_text`], which walk the whole value and
 //! fail on a key outside the rule unless [`GRANDFATHERED`] names it. The
+//! [`EXTERNAL`] names the members that hold another system's document. The
 //! source-level half is `tests/json_naming.rs`, which reads the same list.
 #![allow(dead_code)]
 
@@ -279,6 +280,14 @@ pub fn is_key(key: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric())
 }
 
+/// Members that hold a document of another system as it came, each by the verb
+/// that prints it, as the envelope spells it, and its path. What is beside or above one is held to the rule.
+/// Adding one is a spec 006 section 5 decision.
+pub const EXTERNAL: &[(&str, &str)] = &[
+    // The cell's answer to a submission (spec 038 section 3.5).
+    ("hosted.submit", "$.report.answer"),
+];
+
 /// The enum-value rule: kebab-case, one lowercase word included.
 pub fn is_value(value: &str) -> bool {
     !value.is_empty()
@@ -297,23 +306,31 @@ fn exempt(key: &str) -> bool {
 /// the path it was found at.
 pub fn violations(value: &Value) -> Vec<String> {
     let mut out = Vec::new();
-    walk(value, "$", &mut out);
+    let external: Vec<&str> = EXTERNAL
+        .iter()
+        .filter(|(verb, _)| value["verb"] == *verb)
+        .map(|(_, path)| *path)
+        .collect();
+    walk(value, "$", &external, &mut out);
     out
 }
 
-fn walk(value: &Value, path: &str, out: &mut Vec<String>) {
+fn walk(value: &Value, path: &str, external: &[&str], out: &mut Vec<String>) {
+    if external.contains(&path) {
+        return;
+    }
     match value {
         Value::Object(map) => {
             for (k, v) in map {
                 if !is_key(k) && !exempt(k) {
                     out.push(format!("{path}: {k:?}"));
                 }
-                walk(v, &format!("{path}.{k}"), out);
+                walk(v, &format!("{path}.{k}"), external, out);
             }
         }
         Value::Array(items) => {
             for v in items {
-                walk(v, &format!("{path}[]"), out);
+                walk(v, &format!("{path}[]"), external, out);
             }
         }
         _ => {}

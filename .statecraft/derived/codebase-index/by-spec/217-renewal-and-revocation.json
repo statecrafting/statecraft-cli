@@ -10,8 +10,8 @@
     ],
     "implementingPaths": [],
     "specId": "217-renewal-and-revocation",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "805c3b81c67d5670010000f90fde8b5e6235723cb90a2e95741e244740501c8e"
+  "shardHash": "f9f9054cff0a1ebe1bfb0f13e879cc2d59dd1cc36621a92fa8151a4f19a36470"
 }

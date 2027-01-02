@@ -551,6 +551,28 @@ fn the_walker_flags_a_snake_case_key_at_any_depth_and_excuses_only_the_list() {
 }
 
 #[test]
+fn the_walker_excuses_an_external_document_by_its_verb_and_path_alone() {
+    let printed = |verb: &str| {
+        serde_json::json!({
+            "verb": verb,
+            "report": {
+                "answer": { "admission_attestation": [{ "artifact_attestation": "1" }] },
+                "submission": { "answer": { "artifact_attestation": "1" } },
+                "admission_attestation": "ours",
+            },
+        })
+    };
+    let beside = [
+        "$.report.submission.answer: \"artifact_attestation\"",
+        "$.report: \"admission_attestation\"",
+    ];
+    let mut found = json_naming::violations(&printed("hosted.submit"));
+    found.sort();
+    assert_eq!(found, beside);
+    assert_eq!(json_naming::violations(&printed("hosted.login")).len(), 4);
+}
+
+#[test]
 fn the_rules_read_as_the_convention_says() {
     assert!(is_key("observedSpecSpine") && is_key("root") && is_key("v2"));
     assert!(!is_key("spec_spine") && !is_key("Root") && !is_key("files-installed"));

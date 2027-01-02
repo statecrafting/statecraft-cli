@@ -692,6 +692,10 @@ again, since a new attempt may prepare it afresh (spec 093 section 3.2). The
 `--json` answer already carries both facts, `adapterClaimed` and
 `workspaceRetained`, so it gains no member.
 
+**2027-01-01: the cell's answer keeps its own names.** `hosted submit --json` prints
+the cell's answer under `report.answer` as it came, and the naming test excuses that
+member by its verb and path and checks everything beside it.
+
 ## Verification
 
 Each line is one command. §3.7's rows are integration tests that **spawn the

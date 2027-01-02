@@ -90,10 +90,10 @@
       "Verification"
     ],
     "specPath": "specs/216-acceptance-without-a-session/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 170 and 123. Spec 170 section 3.4 has every record of the evidence name the provider session that produced it. An acceptance is formed by the verb accept, in the operator's process, and no provider session produces it, so it names none and every delegated decision counts as none. This spec lowers that requirement for the acceptance alone. Its host's enrolled signature and its binding to the candidate tree stand in its place. The rule for judge records does not change: at least one must come from another recorded session. The authoring attempt's session is compared with it, and the only record that names that session holds local paths, so it is never sent. A small record of its own now names it.\n",
     "title": "The acceptance record behind a delegated decision is judged by its host's signature and its tree and need not name a session, and the authoring attempt's session gets a record that can be sent"
   },
-  "shardHash": "0db6ef24bc26ced30fae89e269d9515880c6fa187d6aa16eb769f63ac6318059",
+  "shardHash": "97d0521d5cf6dcfa1423a68649a6db10ee6115bfb7b7dceac31e8c29dc343706",
   "specVersion": "1.11.0"
 }

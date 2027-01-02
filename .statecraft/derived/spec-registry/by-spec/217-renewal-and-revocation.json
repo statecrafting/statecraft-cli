@@ -79,10 +79,10 @@
       "Verification"
     ],
     "specPath": "specs/217-renewal-and-revocation/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 154 in two places. Its supervisor asks for no further renewal once the cell has answered one `rate-limited`, so an attempt that is doing well ends with its lease although the bound lifts within the hour. It now asks again, at most once a minute, until the lease ends. And its loop stops at any other run of the spec that has not ended, except one whose Root has ended, so a run under a revoked delegation holds up a loop under a new one for up to a week. Such a run now counts as ended, once this host has the cell's word and no attempt of the run is alive.\n",
     "title": "A renewal the cell answers rate-limited is asked for again, and a run whose delegation is revoked no longer holds up a loop"
   },
-  "shardHash": "805c3b81c67d5670010000f90fde8b5e6235723cb90a2e95741e244740501c8e",
+  "shardHash": "f9f9054cff0a1ebe1bfb0f13e879cc2d59dd1cc36621a92fa8151a4f19a36470",
   "specVersion": "1.11.0"
 }

@@ -11,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "149-host-key-auth-no-refresh-token",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "90aca86629ccd1fb5998e247eec807ade245485e8711da65263c90abb7765976"
+  "shardHash": "901c1dc0c31a9138956300c57859ec28907fb6ce7ca796ec4d0ad93a7dce9ea3"
 }

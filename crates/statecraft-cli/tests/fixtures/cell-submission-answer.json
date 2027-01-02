@@ -1,0 +1,104 @@
+{
+  "admission": {
+    "admission": "refuse",
+    "reason": {
+      "required-dimension-not-passed": {
+        "dimension": "signature",
+        "value": "unsigned"
+      }
+    },
+    "reasons": [
+      {
+        "required-dimension-not-passed": {
+          "dimension": "signature",
+          "value": "unsigned"
+        }
+      },
+      "issuer-trust-required"
+    ]
+  },
+  "admission_attestation": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+  "artifacts": [
+    {
+      "artifact_attestation": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "reference": {
+        "bytes": 3208,
+        "construction": "file-bytes-sha256",
+        "digest": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "evidence_type": "statecraft-cli/receipt",
+        "native": {
+          "cid": "raw:a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+          "scope": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4"
+        },
+        "schema_version": "1"
+      },
+      "verdict": {
+        "coverage": [
+          [
+            "structure",
+            {
+              "outcome": "passed"
+            }
+          ],
+          [
+            "signature",
+            {
+              "outcome": "not-evaluated"
+            }
+          ],
+          [
+            "issuer",
+            {
+              "outcome": "not-evaluated"
+            }
+          ],
+          [
+            "claim",
+            {
+              "outcome": "not-evaluated"
+            }
+          ]
+        ],
+        "evidence": {
+          "kind": "artifact",
+          "reference": {
+            "bytes": 3208,
+            "construction": "file-bytes-sha256",
+            "digest": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+            "evidence_type": "statecraft-cli/receipt",
+            "native": {
+              "cid": "raw:a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+              "scope": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4"
+            },
+            "schema_version": "1"
+          }
+        },
+        "integrity": {
+          "status": "pass"
+        },
+        "issuer_trust": {
+          "reason": "unsigned",
+          "status": "unknown"
+        },
+        "signature": {
+          "reason": "the artifact format carries no signature",
+          "status": "unsigned"
+        },
+        "subject_binding": {
+          "reason": "the artifact names no subject",
+          "status": "unknown"
+        },
+        "verdict_version": 1,
+        "verified_under": {
+          "origin": "pinned",
+          "root_set": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+        },
+        "verifier": {
+          "name": "statecraft-envelope",
+          "version": "0.5.0"
+        }
+      },
+      "verdict_attestation": "a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6"
+    }
+  ]
+}
