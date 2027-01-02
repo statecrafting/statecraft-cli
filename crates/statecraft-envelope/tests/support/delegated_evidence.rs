@@ -8,7 +8,7 @@ use statecraft_envelope::bundle::{AdmissionCheck, verify};
 
 use super::delegated_bundle::PLATFORM;
 use super::delegated_setup::{
-    AUTHOR, Erased, Line, OTHER, Setup, TREE, accepted, built, judged_run, session, verdict,
+    AUTHOR, Erased, Line, OTHER, Setup, THIRD, TREE, accepted, built, judged_run, session, verdict,
 };
 
 /// The condition the one decision fails, and the reason within it.
@@ -461,6 +461,16 @@ fn replaced_author_is_one_hosts_attempt() {
     // An unsigned later one replaces nothing either.
     let later = vec![accepted(2, 24, &other_tree()).by(None)];
     assert_eq!(failed(&judged_by("judge", later)), HOLDS);
+    // Nor does either take the other attempt's work away.
+    for signed in [Some(OTHER), None] {
+        let more = vec![
+            session(23, "second").second(),
+            accepted(2, 24, TREE).second(),
+            accepted(3, 25, &other_tree()).second().by(signed),
+        ];
+        assert_eq!(failed(&judged_by("second", more.clone())), SAME);
+        assert_eq!(failed(&judged_by("third", more)), HOLDS);
+    }
 
     // An unsigned one of this content shows no host, so nobody's session.
     let unsigned = ("evidence", "authoring-record-unsigned");
@@ -500,6 +510,15 @@ fn replaced_author_is_not_taken_by_a_second_signature() {
         // Of other content, it says nothing of this one and replaces nothing.
         let elsewhere = second(both(accepted(2, 24, &other_tree())));
         assert_eq!(failed(&judged_by("third", elsewhere)), HOLDS, "{first}");
+        // Later than an acceptance of this content, it takes no author away.
+        let stays = vec![
+            session(23, "second").second(),
+            accepted(2, 24, TREE).second(),
+            both(accepted(3, 25, &other_tree())).second(),
+        ];
+        let s = judged_by("second", stays.clone());
+        assert_eq!(failed(&s), SAME, "{first}");
+        assert_eq!(failed(&judged_by("third", stays)), HOLDS, "{first}");
         // Later than what the registered attempt stands on, it leaves none in
         // force. Earlier, it says nothing.
         let later = vec![both(accepted(2, 24, &other_tree()))];
@@ -537,6 +556,12 @@ fn replaced_author_is_not_taken_by_a_second_signature() {
         let s = judged_by("judge", vec![both(findings)]);
         assert_eq!(failed(&s), ("evidence", "judge-findings"), "{first}");
     }
+    // Two other hosts say nothing of the registered attempt.
+    for (first, then) in [(OTHER, THIRD), (THIRD, OTHER)] {
+        let theirs = accepted(2, 24, &other_tree()).by_both(first, then);
+        let s = judged_by("judge", vec![theirs]);
+        assert_eq!(failed(&s), HOLDS, "{first}");
+    }
     // Two lines of one host are that host's.
     let mut s = judged_by("judge", vec![]);
     for line in &mut s.records {
@@ -556,7 +581,26 @@ fn replaced_author_is_read_by_the_number_of_its_acceptance() {
     let s = judged_by("judge", vec![accepted(1, 29, &other_tree())]);
     assert_ne!(failed(&s), HOLDS);
     assert_eq!(failed(&s).0, "evidence");
-    // One of them without a tree, for a revision of this one.
+    // One without a number, beside the one with it, by one host or by two.
+    let bare = |mut line: Line| {
+        line.detail.as_object_mut().unwrap().remove("id");
+        line
+    };
+    let beside = bare(accepted(2, 29, &other_tree()));
+    for line in [beside.clone(), beside.by_both(AUTHOR, OTHER)] {
+        assert_eq!(failed(&judged_by("judge", vec![line])), NONE);
+    }
+    // And alone, with the judge on it.
+    let alone = |by: fn(Line) -> Line| {
+        let mut s = judged_by("judge", vec![]);
+        s.records[1] = by(bare(s.records[1].clone()));
+        s.records[2].detail["acceptance"] = json!(s.records[1].digest());
+        failed(&s)
+    };
+    assert_eq!(alone(|l| l), NONE);
+    let both = alone(|l| l.by_both(AUTHOR, OTHER));
+    assert_eq!(both, ("evidence", "authoring-record-unsigned"));
+    // Two with one number, one of them without a tree, for a revision of this one.
     let second = |id| {
         let mut none = without(id, 25).second();
         none.submitted = TREE.into();
